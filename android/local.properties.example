@@ -1,0 +1,14 @@
+# Copy to local.properties (gitignored).
+# Leaving SUPABASE_URL and SUPABASE_ANON_KEY blank runs the app in Local Offline Mode.
+
+sdk.dir=/path/to/Android/sdk
+
+# Optional: Supabase cloud sync & Family Pool sharing
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your-publishable-or-anon-key
+
+# Optional: release APK signing
+# RELEASE_STORE_FILE=your-release.jks
+# RELEASE_STORE_PASSWORD=your-store-password
+# RELEASE_KEY_ALIAS=your-key-alias
+# RELEASE_KEY_PASSWORD=your-key-password

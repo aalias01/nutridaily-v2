@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="health_permissions_rationale">NutriDaily syncs your meal logs to Health Connect.</string>
+</resources>

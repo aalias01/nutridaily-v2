@@ -1,0 +1,54 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 3-Segment Macro / Calorie Progress Ring (inside 66dp adaptive safe circle) -->
+    <!-- Top-Right arc (-81 deg to +21 deg): Primary Calories / Mint-White -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M 58.30,26.84 A 27.5,27.5 0 0,1 79.67,63.86"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.6" />
+
+    <!-- Bottom arc (+39 deg to +141 deg): Fresh Mint -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M 75.37,71.31 A 27.5,27.5 0 0,1 32.63,71.31"
+        android:strokeColor="#FF80E5A9"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.6" />
+
+    <!-- Top-Left arc (+159 deg to +261 deg): Warm Amber-Gold -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M 28.33,63.86 A 27.5,27.5 0 0,1 49.70,26.84"
+        android:strokeColor="#FFFFD54F"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.6" />
+
+    <!-- Center-Left Fork -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M 41.2,40.0 L 41.2,46.2 C 41.2,49.4 45.2,50.5 45.2,52.8 L 45.2,66.8 M 45.2,40.0 L 45.2,52.8 M 49.2,40.0 L 49.2,46.2 C 49.2,49.4 45.2,50.5 45.2,52.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.4" />
+
+    <!-- Center-Right Sculptural Leaf with clean evenOdd midrib cutout -->
+    <path
+        android:fillColor="#FFE8F5E9"
+        android:fillType="evenOdd"
+        android:pathData="M 54.5,64.0 C 53.5,51.0 58.0,41.0 68.5,39.0 C 68.5,51.5 64.0,61.0 54.5,64.0 Z M 56.2,61.0 Q 59.8,51.8 64.4,44.4 Q 65.1,44.8 64.9,45.4 Q 60.8,52.5 57.3,61.5 Z" />
+
+    <!-- Leaf Stem -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M 54.4,64.1 L 52.8,67.2"
+        android:strokeColor="#FFE8F5E9"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.3" />
+</vector>

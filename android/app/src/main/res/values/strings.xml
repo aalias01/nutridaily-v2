@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NutriDaily</string>
+    <string name="health_connect_rationale">NutriDaily uses Health Connect to sync your logged meals with Google Health and Fitbit.</string>
+    <string name="widget_title">NutriDaily Quick Log</string>
+    <string name="widget_description">One-tap shortcuts to My Foods, Log with AI, and Insights.</string>
+    <string name="widget_foods">Foods</string>
+    <string name="widget_log_ai">Log with AI</string>
+    <string name="widget_insights">Insights</string>
+</resources>

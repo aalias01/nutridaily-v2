@@ -1,0 +1,25 @@
+# NutriDaily v2.0 .gitignore
+
+# Local documentation & private specs
+docs_local/
+AGENTS.md
+
+# Android Studio & IntelliJ
+.idea/
+*.iml
+.gradle/
+.kotlin/
+build/
+**/app/build/
+**/app/release/
+*.apk
+*.aab
+
+# Local configuration & keys
+local.properties
+*.keystore
+*.jks
+
+# OS files
+.DS_Store
+Thumbs.db
