@@ -14,7 +14,6 @@ import com.alvinalias.nutridaily.data.local.entity.PhaseTargetEntity
 import com.alvinalias.nutridaily.data.local.entity.WeightEntity
 import com.alvinalias.nutridaily.data.repository.DiaryRepository
 import com.alvinalias.nutridaily.data.repository.FoodRepository
-import com.alvinalias.nutridaily.data.repository.ReferenceFoods
 import com.alvinalias.nutridaily.data.supabase.AuthRepository
 import com.alvinalias.nutridaily.data.supabase.HouseholdRepository
 import com.alvinalias.nutridaily.data.supabase.SupabaseClientManager
@@ -574,18 +573,7 @@ class Phase1HardeningTest {
 
     @Test
     fun testExpandedReferenceCatalogDtoNullSerializationAndLocalStapleMigration() = runBlocking {
-        // 1. Expanded USDA Reference catalog has 60+ items & verified piece weights on countable staples
-        assertTrue(ReferenceFoods.catalog.size >= 60)
-        val egg = ReferenceFoods.catalog.first { it.id == "usda-egg-whole" }
-        val chapati = ReferenceFoods.catalog.first { it.id == "usda-chapati" }
-        val almonds = ReferenceFoods.catalog.first { it.id == "usda-almonds" }
-        val ghee = ReferenceFoods.catalog.first { it.id == "usda-ghee" }
-        assertEquals(50.0, egg.pieceGrams() ?: 0.0, 0.01)
-        assertEquals(40.0, chapati.pieceGrams() ?: 0.0, 0.01)
-        assertEquals(1.2, almonds.pieceGrams() ?: 0.0, 0.01)
-        assertNull(ghee.per100.potassiumMg) // Unknown nutrient stays null, never 0
-
-        // 2. DTO @EncodeDefault forces explicit null/false keys under default Json (encodeDefaults = false)
+        // 1. DTO @EncodeDefault forces explicit null/false keys under default Json (encodeDefaults = false)
         val defaultJson = Json { ignoreUnknownKeys = true }
         val clearedFoodDto = FoodDto(
             id = "f-clear",
@@ -614,7 +602,7 @@ class Phase1HardeningTest {
         assertTrue(goalJsonStr.contains("\"target_kcal\":null"))
         assertTrue(goalJsonStr.contains("\"incomplete\":false"))
 
-        // 3. MockSyncRemoteTransport upsertFoods replaces by id cleanly when unsharing/clearing recipe
+        // 2. MockSyncRemoteTransport upsertFoods replaces by id cleanly when unsharing/clearing recipe
         val remote = MockSyncRemoteTransport()
         val withRecipe = clearedFoodDto.copy(
             householdId = "hh-1",
@@ -627,13 +615,13 @@ class Phase1HardeningTest {
         assertNull(remote.remoteFoods[0].recipe)
         assertNull(remote.remoteFoods[0].householdId)
 
-        // 4. Local-user staple IDs migrate to signed-in user UUID cleanly
+        // 3. Local-user staple IDs migrate to signed-in user UUID cleanly
         val km = KeystoreManager(context, FakeSharedPreferences())
-        km.setFoodStaple("local-user", "usda-egg-whole", true)
+        km.setFoodStaple("local-user", "custom-egg-1", true)
         val authRepo = AuthRepository(km, roomDb) { null }
         authRepo.migrateLocalUserDataIfNeeded("real-uuid-789")
-        assertTrue(km.getStapleFoodIds("real-uuid-789").contains("usda-egg-whole"))
-        assertFalse(km.getStapleFoodIds("local-user").contains("usda-egg-whole"))
+        assertTrue(km.getStapleFoodIds("real-uuid-789").contains("custom-egg-1"))
+        assertFalse(km.getStapleFoodIds("local-user").contains("custom-egg-1"))
     }
 }
 

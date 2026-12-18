@@ -33,7 +33,7 @@ class GeminiRepository {
             - Plain finite numbers only (never strings like "165"). Unknown nutrients (such as unlisted potassium) MUST be null, never 0.
             - Set "pieceGrams" to 1 piece/slice/bar weight in grams if naturally countable (e.g. 50 for 1 egg or 40 for 1 roti), otherwise null.
             - For Nutrition Facts labels: read serving weight in grams (or ml ~ g for liquids) and compute per100 = (perServing / servingGrams) * 100.
-            - For homemade recipes (typed or handwritten on paper): sum USDA nutrients across all raw ingredients + cooking fats, then divide totals by (finishedCookedGrams / 100.0).
+            - For homemade recipes (typed or handwritten on paper): sum nutrients across all raw ingredients + cooking fats, then divide totals by (finishedCookedGrams / 100.0).
             - Before outputting, verify Atwater consistency: 4*proteinG + 4*carbsG + 9*fatG is roughly within 10% of kcal on the same basis.$hintLine
 
             Input / attachment I'm starting with: ${userMealText.ifBlank { "<I will describe my meal or attach a photo / nutrition label / handwritten recipe next>" }}

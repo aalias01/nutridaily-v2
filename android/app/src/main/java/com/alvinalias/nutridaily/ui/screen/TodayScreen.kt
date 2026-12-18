@@ -1,8 +1,14 @@
 package com.alvinalias.nutridaily.ui.screen
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +60,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -67,13 +77,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.alvinalias.nutridaily.data.local.entity.DayGoalEntity
 import com.alvinalias.nutridaily.data.local.entity.PhaseTargetEntity
@@ -91,6 +105,11 @@ import com.alvinalias.nutridaily.ui.viewmodel.TodayViewModel
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private fun formatCleanDecimal(value: Double): String {
+    val rounded = (value * 10.0).roundToInt() / 10.0
+    return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -203,38 +222,25 @@ fun TodayScreen(
                             )
                         }
 
-                        // 3. Weight Entry & Quick Staples
+                        // 3. Weight Entry
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                WeightChip(
-                                    weightKg = uiState.weightKg,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    weightUnit = uiState.weightUnit,
-                                    onClick = { showWeightDialog = true }
-                                )
-                                if (uiState.stapleFoods.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "★ Staples:",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        uiState.stapleFoods.forEach { staple ->
-                                            AssistChip(
-                                                onClick = { loggingStapleFood = staple },
-                                                label = { Text(staple.name, maxLines = 1) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            WeightChip(
+                                weightKg = uiState.weightKg,
+                                modifier = Modifier.fillMaxWidth(),
+                                weightUnit = uiState.weightUnit,
+                                onClick = { showWeightDialog = true }
+                            )
+                        }
+
+                        // 4. Collapsible Advanced Tracking (Sodium, Potassium & Na:K Ratio)
+                        item {
+                            MicronutrientRatioCard(
+                                summary = summary,
+                                entries = uiState.activeEntries,
+                                phaseTarget = uiState.phaseTarget,
+                                isEmptyFast = isEmptyFast,
+                                onInspectNutrient = { inspectingNutrient = it }
+                            )
                         }
 
                         // 5. Meals Grouping (Breakfast, Lunch, Dinner, Snack)
@@ -263,17 +269,6 @@ fun TodayScreen(
                                     }
                                 )
                             }
-                        }
-
-                        // 5. Collapsible Advanced Tracking (Sodium, Potassium & Na:K Ratio)
-                        item {
-                            MicronutrientRatioCard(
-                                summary = summary,
-                                entries = uiState.activeEntries,
-                                phaseTarget = uiState.phaseTarget,
-                                isEmptyFast = isEmptyFast,
-                                onInspectNutrient = { inspectingNutrient = it }
-                            )
                         }
                     }
                 }
@@ -379,6 +374,21 @@ fun TodayScreen(
                 onConfirm = { updatedSnapshot, updatedMeal ->
                     viewModel.amendEntry(entry, updatedSnapshot, updatedMeal)
                     editingEntry = null
+                },
+                onDelete = {
+                    editingEntry = null
+                    viewModel.deleteEntry(entry)
+                    coroutineScope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result = snackbarHostState.showSnackbar(
+                            message = "Removed ${entry.foodSnapshot.name}",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.restoreEntry(entry)
+                        }
+                    }
                 }
             )
         }
@@ -403,6 +413,7 @@ fun DayStatusHeaderCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
     ) {
         Column(
@@ -495,6 +506,7 @@ fun DailyCalorieCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -818,6 +830,7 @@ fun MicronutrientRatioCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { expanded = !expanded },
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -947,6 +960,7 @@ fun WeightChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = modifier
     ) {
@@ -976,6 +990,7 @@ fun WeightChip(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MealSectionCard(
     mealName: String,
@@ -984,8 +999,11 @@ fun MealSectionCard(
     onEditEntry: (DiaryEntry) -> Unit,
     onDeleteEntry: (DiaryEntry) -> Unit
 ) {
+    var isExpanded by remember(mealName) { mutableStateOf(true) }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
@@ -1028,6 +1046,17 @@ fun MealSectionCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium
                         )
+                        IconButton(
+                            onClick = { isExpanded = !isExpanded },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (isExpanded) "Collapse $mealName" else "Expand $mealName",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onAddFood,
@@ -1043,42 +1072,128 @@ fun MealSectionCard(
                 }
             }
             if (entries.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                for (entry in entries) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onEditEntry(entry) }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = entry.foodSnapshot.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            val sub = listOfNotNull(
-                                entry.foodSnapshot.brand,
-                                if (entry.source == "quick") "kcal-only" else "${entry.foodSnapshot.grams.toInt()} ${entry.foodSnapshot.servingUnit}"
-                            ).joinToString(" · ")
-                            Text(text = sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text(
-                            text = "${entry.foodSnapshot.kcal.toInt()} kcal",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(onClick = { onEditEntry(entry) }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Item", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = { onDeleteEntry(entry) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete Item", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                AnimatedVisibility(visible = isExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        for (entry in entries) {
+                            SwipeToRevealItem(
+                                key = entry.entryId,
+                                onDelete = { onDeleteEntry(entry) },
+                                onClick = { onEditEntry(entry) }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp, horizontal = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.foodSnapshot.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        val sub = listOfNotNull(
+                                            entry.foodSnapshot.brand,
+                                            if (entry.source == "quick") "kcal-only" else "${formatCleanDecimal(entry.foodSnapshot.grams)} ${entry.foodSnapshot.servingUnit}"
+                                        ).joinToString(" · ")
+                                        Text(text = sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(
+                                        text = "${formatCleanDecimal(entry.foodSnapshot.kcal)} kcal",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun SwipeToRevealItem(
+    key: String,
+    modifier: Modifier = Modifier,
+    onDelete: () -> Unit,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    var offsetX by remember(key) { mutableFloatStateOf(0f) }
+    var isRevealed by remember(key) { mutableStateOf(false) }
+
+    val animatedOffsetX by animateFloatAsState(
+        targetValue = if (isRevealed) -140f else offsetX,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "SwipeOffset"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isRevealed || offsetX < -20f) NutriColors.alertColor() else Color.Transparent)
+    ) {
+        if (isRevealed || offsetX < -20f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable {
+                        isRevealed = false
+                        offsetX = 0f
+                        onDelete()
+                    }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Delete Item",
+                    tint = MaterialTheme.colorScheme.onError
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(animatedOffsetX.roundToInt(), 0) }
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .pointerInput(key) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (offsetX < -60f) {
+                                isRevealed = true
+                                offsetX = 0f
+                            } else {
+                                isRevealed = false
+                                offsetX = 0f
+                            }
+                        },
+                        onDragCancel = {
+                            isRevealed = false
+                            offsetX = 0f
+                        },
+                        onHorizontalDrag = { _, dragAmount ->
+                            val newX = (offsetX + dragAmount).coerceIn(-200f, 0f)
+                            offsetX = newX
+                        }
+                    )
+                }
+                .clickable {
+                    if (isRevealed) {
+                        isRevealed = false
+                        offsetX = 0f
+                    } else {
+                        onClick()
+                    }
+                }
+        ) {
+            content()
         }
     }
 }
@@ -1172,19 +1287,20 @@ fun WeightEntryDialog(
 fun EditEntryDialog(
     entry: DiaryEntry,
     onDismiss: () -> Unit,
-    onConfirm: (FoodSnapshot, String) -> Unit
+    onConfirm: (FoodSnapshot, String) -> Unit,
+    onDelete: (() -> Unit)? = null
 ) {
     val base = entry.foodSnapshot
     var name by remember { mutableStateOf(base.name) }
     var brand by remember { mutableStateOf(base.brand ?: "") }
-    var kcalText by remember { mutableStateOf(base.kcal.toString()) }
-    var gramsText by remember { mutableStateOf(base.grams.toString()) }
-    var pText by remember { mutableStateOf(base.proteinG?.toString() ?: "") }
-    var cText by remember { mutableStateOf(base.carbsG?.toString() ?: "") }
-    var fText by remember { mutableStateOf(base.fatG?.toString() ?: "") }
-    var fbText by remember { mutableStateOf(base.fiberG?.toString() ?: "") }
-    var naText by remember { mutableStateOf(base.sodiumMg?.toString() ?: "") }
-    var kText by remember { mutableStateOf(base.potassiumMg?.toString() ?: "") }
+    var kcalText by remember { mutableStateOf(formatCleanDecimal(base.kcal)) }
+    var gramsText by remember { mutableStateOf(formatCleanDecimal(base.grams)) }
+    var pText by remember { mutableStateOf(base.proteinG?.let { formatCleanDecimal(it) } ?: "") }
+    var cText by remember { mutableStateOf(base.carbsG?.let { formatCleanDecimal(it) } ?: "") }
+    var fText by remember { mutableStateOf(base.fatG?.let { formatCleanDecimal(it) } ?: "") }
+    var fbText by remember { mutableStateOf(base.fiberG?.let { formatCleanDecimal(it) } ?: "") }
+    var naText by remember { mutableStateOf(base.sodiumMg?.let { formatCleanDecimal(it) } ?: "") }
+    var kText by remember { mutableStateOf(base.potassiumMg?.let { formatCleanDecimal(it) } ?: "") }
     var note by remember { mutableStateOf(base.note ?: "") }
     var meal by remember { mutableStateOf(entry.meal) }
 
@@ -1253,11 +1369,24 @@ fun EditEntryDialog(
             ) { Text("Save Changes") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                onDelete?.let { del ->
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            del()
+                        }
+                    ) {
+                        Text("Delete Entry", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
         }
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DayStatusDialog(
     dayGoal: DayGoalEntity?,
@@ -1268,8 +1397,11 @@ fun DayStatusDialog(
     onClearPlan: () -> Unit,
     onSetIncomplete: (Boolean) -> Unit
 ) {
-    var reducedKcalText by remember {
-        mutableStateOf((dayGoal?.targetKcal?.takeIf { it > 0.0 } ?: (defaultTargetKcal * 0.75)).toInt().toString())
+    var selectedPlanMode by remember(dayGoal?.intent) {
+        mutableStateOf(dayGoal?.intent ?: "normal")
+    }
+    var reducedKcalText by remember(dayGoal?.targetKcal) {
+        mutableStateOf(formatCleanDecimal(dayGoal?.targetKcal?.takeIf { it > 0.0 } ?: (defaultTargetKcal * 0.75)))
     }
     val parsedReduced = reducedKcalText.toDoubleOrNull()
     val validReduced = parsedReduced != null && parsedReduced in 200.0..6000.0
@@ -1278,43 +1410,86 @@ fun DayStatusDialog(
         onDismissRequest = onDismiss,
         title = { Text("Day Status & Calorie Plan") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Calorie plan (independent of Incomplete):", style = MaterialTheme.typography.labelLarge)
-                OutlinedTextField(
-                    value = reducedKcalText,
-                    onValueChange = { reducedKcalText = it },
-                    label = { Text("Reduced Target (200–6000 kcal)") },
-                    singleLine = true
-                )
-                if (parsedReduced != null && parsedReduced < 1200.0 && parsedReduced >= 200.0) {
-                    Text(
-                        text = "Below 1,200 kcal: clinician supervision recommended.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Day Calorie Plan:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedPlanMode == "normal",
+                        onClick = {
+                            selectedPlanMode = "normal"
+                            onClearPlan()
+                        },
+                        label = { Text("Normal Target") }
+                    )
+                    FilterChip(
+                        selected = selectedPlanMode == "reduced",
+                        onClick = { selectedPlanMode = "reduced" },
+                        label = { Text("Reduced Target") }
+                    )
+                    FilterChip(
+                        selected = selectedPlanMode == "fast",
+                        onClick = {
+                            selectedPlanMode = "fast"
+                            onSetFast()
+                        },
+                        label = { Text("Fast (0 kcal)") }
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = validReduced, onClick = { onSetReduced(parsedReduced!!) }) {
-                        Text("Set Reduced")
-                    }
-                    OutlinedButton(onClick = onSetFast) {
-                        Text("Declare Fast (0)")
-                    }
-                }
-                if (dayGoal?.intent != null) {
-                    TextButton(onClick = onClearPlan) {
-                        Text("Clear Calorie Plan (keep Incomplete)")
+
+                AnimatedVisibility(visible = selectedPlanMode == "reduced") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = reducedKcalText,
+                                onValueChange = { reducedKcalText = it },
+                                label = { Text("Target kcal") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                enabled = validReduced,
+                                onClick = { onSetReduced(parsedReduced!!) }
+                            ) {
+                                Text("Set Target")
+                            }
+                        }
+                        if (parsedReduced != null && parsedReduced < 1200.0 && parsedReduced >= 200.0) {
+                            Text(
+                                text = "Below 1,200 kcal: clinician supervision recommended.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
 
-                Text("Completeness (for Insights/TDEE):", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onSetIncomplete(true) }) {
-                        Text("Mark Incomplete")
-                    }
-                    OutlinedButton(onClick = { onSetIncomplete(false) }) {
-                        Text("Mark Complete")
-                    }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Completeness (for TDEE & Insights):", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = dayGoal?.incomplete != true,
+                        onClick = { onSetIncomplete(false) },
+                        label = { Text("Complete") }
+                    )
+                    FilterChip(
+                        selected = dayGoal?.incomplete == true,
+                        onClick = { onSetIncomplete(true) },
+                        label = { Text("Incomplete") }
+                    )
                 }
             }
         },

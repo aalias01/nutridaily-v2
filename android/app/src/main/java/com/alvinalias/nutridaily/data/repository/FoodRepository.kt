@@ -312,7 +312,7 @@ class FoodRepository(
     }
 
     /**
-     * Local deterministic duplicate detection for My Foods / Family items (excludes read-only USDA catalog).
+     * Local deterministic duplicate detection for My Foods / Family items.
      */
     fun findPotentialDuplicates(
         candidateName: String,
@@ -324,7 +324,7 @@ class FoodRepository(
         val candidateTokens = tokenizeName(normCandidate)
 
         return existingFoods.filter { item ->
-            if (item.id == excludeFoodId || item.visibility == "reference") return@filter false
+            if (item.id == excludeFoodId) return@filter false
             val normExisting = normalizeName(item.name)
             if (normExisting.length < 2) return@filter false
             if (normCandidate == normExisting) return@filter true

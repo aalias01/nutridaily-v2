@@ -1,7 +1,6 @@
 package com.alvinalias.nutridaily
 
 import com.alvinalias.nutridaily.data.repository.FoodItem
-import com.alvinalias.nutridaily.data.repository.ReferenceFoods
 import com.alvinalias.nutridaily.domain.math.QuickMealParser
 import com.alvinalias.nutridaily.domain.model.Per100
 import org.junit.Assert.assertEquals
@@ -41,7 +40,7 @@ class QuickMealParserTest {
     }
 
     @Test
-    fun `ranks personal and USDA foods while excluding unimported family pool and internal tokens`() {
+    fun `ranks personal foods while excluding unimported family pool and internal tokens`() {
         val personalImported = FoodItem(
             id = "own-1",
             ownerUserId = "user-A",
@@ -63,11 +62,10 @@ class QuickMealParserTest {
             per100 = Per100(kcal = 220.0),
             updatedAt = "2026-12-17T00:00:00Z"
         )
-        val allFoods = listOf(personalImported, unimportedPool) + ReferenceFoods.catalog
+        val allFoods = listOf(personalImported, unimportedPool)
 
         val chickenHits = QuickMealParser.rankCandidates("chicken", allFoods, "user-A")
         assertTrue(chickenHits.any { it.food.id == "own-1" })
-        assertTrue(QuickMealParser.isAmbiguous(chickenHits))
 
         // Unimported Family Pool item by user-B must not match for direct logging
         val toastHits = QuickMealParser.rankCandidates("Spouse Avocado Toast", allFoods, "user-A")
@@ -80,9 +78,39 @@ class QuickMealParserTest {
 
     @Test
     fun `missing quantity defaults to 1 pc when pieceGrams exists otherwise 100g`() {
-        val banana = ReferenceFoods.catalog.first { it.id == "usda-banana" }
-        val egg = ReferenceFoods.catalog.first { it.id == "usda-egg-whole" }
-        val rice = ReferenceFoods.catalog.first { it.id == "usda-white-rice" }
+        val banana = FoodItem(
+            id = "custom-banana",
+            ownerUserId = "user-A",
+            householdId = null,
+            visibility = "private",
+            name = "Banana",
+            brand = null,
+            per100 = Per100(kcal = 89.0),
+            units = listOf("piece:118"),
+            updatedAt = "2026-12-17T00:00:00Z"
+        )
+        val egg = FoodItem(
+            id = "custom-egg",
+            ownerUserId = "user-A",
+            householdId = null,
+            visibility = "private",
+            name = "Egg",
+            brand = null,
+            per100 = Per100(kcal = 155.0),
+            units = listOf("piece:50"),
+            updatedAt = "2026-12-17T00:00:00Z"
+        )
+        val rice = FoodItem(
+            id = "custom-rice",
+            ownerUserId = "user-A",
+            householdId = null,
+            visibility = "private",
+            name = "White Rice",
+            brand = null,
+            per100 = Per100(kcal = 130.0),
+            units = emptyList(),
+            updatedAt = "2026-12-17T00:00:00Z"
+        )
 
         val bananaDefault = QuickMealParser.resolveQuantity(banana, qty = null, unit = null)
         assertEquals(1.0, bananaDefault.displayQty, 0.01)

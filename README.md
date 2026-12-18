@@ -6,9 +6,9 @@ I built NutriDaily because most calorie trackers hide basic trend analysis behin
 
 ## What it does
 
-- **Daily dashboard:** Shows calorie progress against your target band, 2x2 macro bars (protein, carbs, fat, fiber) that list top contributors on tap, meal sections with quick add and undo-on-delete, and a collapsible sodium-to-potassium molar ratio panel.
+- **Daily dashboard:** Shows calorie progress against your target band, 2x2 macro bars (protein, carbs, fat, fiber) that list top contributors on tap, collapsible meal sections with quick add and undo-on-delete, and a sodium-to-potassium molar ratio panel.
 - **Prompt-based AI logging:** Builds a structured prompt for Gemini or ChatGPT (covering meal descriptions, plate or nutrition-label photos, restaurant foods, or handwritten notes), then validates the returned JSON before saving. All nutrition math stays deterministic on-device.
-- **My Foods, recipes, and reference catalog:** Manages personal staples (both gram-based and piece-based items), full ingredient lists and cooking steps, and a bundled read-only USDA-aligned reference catalog.
+- **My Foods and family recipes:** Manages personal staples (both gram-based and piece-based items), full ingredient lists and cooking steps, and custom household recipes.
 - **Family Pool sharing:** Shares recipes across a household with owner labels. Members import a dish into their own food list before logging or modifying it, with badges showing local edits or newer pool versions and a one-tap overwrite sync when the original recipe changes.
 - **Insights and adaptive TDEE:** Tracks 7, 14, 30, and 90 day nutrition scores, consistency streaks, EMA weight trends (kg or lbs), paired sodium/potassium ratios, and adaptive TDEE once enough logged days and weigh-ins are recorded.
 - **Honest day tracking and Health Connect:** Distinguishes normal, reduced, fast, and incomplete days so skipped days do not distort averages, and includes an opt-in Android Health Connect meal sync.

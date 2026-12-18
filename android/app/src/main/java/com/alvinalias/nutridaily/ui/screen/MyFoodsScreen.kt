@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -170,6 +171,8 @@ fun MyFoodsScreen(
             }
         }
     ) { paddingValues ->
+        val listState = rememberLazyListState()
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -249,11 +252,6 @@ fun MyFoodsScreen(
                     },
                     label = { Text("Family Pool") }
                 )
-                FilterChip(
-                    selected = uiState.filterVisibility == "reference",
-                    onClick = { viewModel.setFilterVisibility("reference") },
-                    label = { Text("Catalog") }
-                )
             }
 
             if (uiState.filterVisibility == "household") {
@@ -277,6 +275,7 @@ fun MyFoodsScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -286,13 +285,13 @@ fun MyFoodsScreen(
                         val toggleCardExpand: () -> Unit = {
                             cardExpandOverrides = cardExpandOverrides + (food.id to !isExpanded)
                         }
-                        val isOwner = food.ownerUserId == uiState.currentUserId && food.visibility != "reference"
-                        val canLog = isOwner || food.visibility == "reference"
+                        val isOwner = food.ownerUserId == uiState.currentUserId
+                        val canLog = isOwner
                         val ownerLabel = when {
                             isOwner -> "You"
                             food.visibility == "household" -> uiState.memberAliases[food.ownerUserId]?.takeIf { it.isNotBlank() }
                                 ?: "Member (${food.ownerUserId.take(6)})"
-                            else -> "USDA"
+                            else -> "Member"
                         }
                         val importProv = if (isOwner) food.importProvenance() else null
                         val poolSource = importProv?.let { prov ->
@@ -308,7 +307,6 @@ fun MyFoodsScreen(
                         val existingImportedForPoolItem = if (!isOwner && food.visibility == "household") {
                             uiState.allFoods.firstOrNull {
                                 it.ownerUserId == uiState.currentUserId &&
-                                    it.visibility != "reference" &&
                                     it.importProvenance()?.sourceFoodId == food.id
                             }
                         } else null
@@ -337,7 +335,7 @@ fun MyFoodsScreen(
                             onSyncFromPool = if (poolUpdated && poolSource != null) {
                                 val ownerName = importOwnerLabel ?: "Member"
                                 {
-                                    if (importProv.localModified) {
+                                    if (importProv?.localModified == true) {
                                         pendingOverwriteImport = Triple(food, poolSource, ownerName)
                                     } else {
                                         viewModel.overwriteImportedFromPool(food.id, poolSource)
@@ -515,8 +513,8 @@ fun MyFoodsScreen(
         }
 
         viewingRecipeFood?.let { food ->
-            val canEdit = food.ownerUserId == uiState.currentUserId && food.visibility != "reference"
-            val canLog = canEdit || food.visibility == "reference"
+            val canEdit = food.ownerUserId == uiState.currentUserId
+            val canLog = canEdit
             RecipeViewerDialog(
                 food = food,
                 canEdit = canEdit,
@@ -654,7 +652,7 @@ fun MyFoodsScreen(
                             TextButton(
                                 onClick = {
                                     pendingDeviationNotice = null
-                                    if (localMod) {
+                                    if (prov?.localModified == true) {
                                         pendingOverwriteImport = Triple(localFood, syncSource, sourceOwnerName)
                                     } else {
                                         viewModel.overwriteImportedFromPool(localFood.id, syncSource)
@@ -834,7 +832,6 @@ fun FoodItemCard(
                     shape = RoundedCornerShape(12.dp),
                     color = when (food.visibility) {
                         "household" -> MaterialTheme.colorScheme.primaryContainer
-                        "reference" -> MaterialTheme.colorScheme.tertiaryContainer
                         else -> MaterialTheme.colorScheme.secondaryContainer
                     }
                 ) {
@@ -845,7 +842,6 @@ fun FoodItemCard(
                         Icon(
                             when (food.visibility) {
                                 "household" -> Icons.Default.Group
-                                "reference" -> Icons.AutoMirrored.Filled.MenuBook
                                 else -> Icons.Default.Lock
                             },
                             contentDescription = food.visibility,
@@ -855,7 +851,6 @@ fun FoodItemCard(
                             text = when {
                                 food.visibility == "household" && isOwner -> " Family Pool (You)"
                                 food.visibility == "household" -> " Shared by $ownerLabel"
-                                food.visibility == "reference" -> " USDA"
                                 else -> " Private"
                             },
                             style = MaterialTheme.typography.labelSmall,

@@ -8,7 +8,6 @@ import com.alvinalias.nutridaily.data.local.entity.PhaseTargetEntity
 import com.alvinalias.nutridaily.data.repository.DiaryRepository
 import com.alvinalias.nutridaily.data.repository.FoodItem
 import com.alvinalias.nutridaily.data.repository.FoodRepository
-import com.alvinalias.nutridaily.data.repository.ReferenceFoods
 import com.alvinalias.nutridaily.data.repository.WeightRepository
 import com.alvinalias.nutridaily.domain.model.DayStatus
 import com.alvinalias.nutridaily.domain.model.DaySummary
@@ -106,11 +105,11 @@ class TodayViewModel(
     }
 
     private suspend fun loadLoggableFoodsForUser(userId: String): List<FoodItem> {
-        val foodRepo = foodRepository ?: return ReferenceFoods.catalog
+        val foodRepo = foodRepository ?: return emptyList()
         val hid = keystoreManager?.getActiveHouseholdId()
-        val owned = foodRepo.getAvailableFoods(userId, hid)
+        return foodRepo.getAvailableFoods(userId, hid)
             .filter { it.ownerUserId == userId }
-        return (owned + ReferenceFoods.catalog).distinctBy { it.id }
+            .distinctBy { it.id }
     }
 
     private fun filterStaples(userId: String, loggable: List<FoodItem>): List<FoodItem> {

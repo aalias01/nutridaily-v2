@@ -6,7 +6,6 @@ import com.alvinalias.nutridaily.data.keystore.KeystoreManager
 import com.alvinalias.nutridaily.data.repository.DiaryRepository
 import com.alvinalias.nutridaily.data.repository.FoodItem
 import com.alvinalias.nutridaily.data.repository.FoodRepository
-import com.alvinalias.nutridaily.data.repository.ReferenceFoods
 import com.alvinalias.nutridaily.domain.model.FoodRecipe
 import com.alvinalias.nutridaily.domain.model.Per100
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +16,7 @@ import kotlinx.coroutines.launch
 
 data class MyFoodsUiState(
     val searchQuery: String = "",
-    val filterVisibility: String = "all", // "all" | "staples" | "private" | "household" | "reference"
+    val filterVisibility: String = "all", // "all" | "staples" | "private" | "household"
     val currentUserId: String = "local-user",
     val activeHouseholdId: String? = null,
     val stapleFoodIds: Set<String> = emptySet(),
@@ -68,8 +67,9 @@ class MyFoodsViewModel(
     suspend fun loadFoodsSync() {
         val uid = currentUserId
         val hid = householdIdProvider()
+        val isFirstLoad = _uiState.value.allFoods.isEmpty()
         _uiState.value = _uiState.value.copy(
-            isLoading = true,
+            isLoading = isFirstLoad,
             currentUserId = uid,
             activeHouseholdId = hid,
             errorMessage = null
@@ -78,9 +78,8 @@ class MyFoodsViewModel(
             val staples = keystoreManager?.getStapleFoodIds(uid) ?: _uiState.value.stapleFoodIds
             val aliases = keystoreManager?.getAllMemberAliases() ?: _uiState.value.memberAliases
             val userFoods = foodRepository.getAvailableFoods(uid, hid)
-            val combined = (userFoods + ReferenceFoods.catalog).sortedWith(
+            val combined = userFoods.sortedWith(
                 compareByDescending<FoodItem> { it.id in staples }
-                    .thenBy { it.visibility == "reference" }
                     .thenByDescending { it.updatedAt }
             )
             _uiState.value = _uiState.value.copy(
@@ -119,7 +118,6 @@ class MyFoodsViewModel(
             ?: if (nextIsStaple) current + food.id else current - food.id
         val resorted = _uiState.value.allFoods.sortedWith(
             compareByDescending<FoodItem> { it.id in updatedStaples }
-                .thenBy { it.visibility == "reference" }
                 .thenByDescending { it.updatedAt }
         )
         _uiState.value = _uiState.value.copy(
@@ -203,7 +201,7 @@ class MyFoodsViewModel(
     }
 
     fun findDuplicates(candidateName: String, excludeFoodId: String? = null): List<FoodItem> {
-        val ownFoods = _uiState.value.allFoods.filter { it.ownerUserId == currentUserId && it.visibility != "reference" }
+        val ownFoods = _uiState.value.allFoods.filter { it.ownerUserId == currentUserId }
         return foodRepository.findPotentialDuplicates(
             candidateName = candidateName,
             existingFoods = ownFoods,
@@ -293,16 +291,15 @@ class MyFoodsViewModel(
         userId: String = currentUserId
     ): List<FoodItem> {
         return foods.filter { food ->
-            val isOwned = food.ownerUserId == userId && food.visibility != "reference"
+            val isOwned = food.ownerUserId == userId
             val matchesQuery = query.isEmpty() ||
                 food.name.contains(query, ignoreCase = true) ||
                 (food.brand?.contains(query, ignoreCase = true) == true)
             val matchesVisibility = when (visibility) {
-                "staples" -> food.id in stapleIds && (isOwned || food.visibility == "reference")
+                "staples" -> food.id in stapleIds && isOwned
                 "private" -> isOwned && food.visibility == "private"
                 "household" -> food.visibility == "household"
-                "reference" -> food.visibility == "reference"
-                else -> isOwned || (food.visibility == "reference" && (food.id in stapleIds || query.isNotEmpty()))
+                else -> isOwned
             }
             matchesQuery && matchesVisibility
         }

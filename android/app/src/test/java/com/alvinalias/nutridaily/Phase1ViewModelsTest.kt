@@ -127,7 +127,7 @@ class Phase1ViewModelsTest {
 
         val allState = viewModel.uiState.value
         assertEquals(2, allState.filteredFoods.size)
-        assertTrue(allState.allFoods.any { it.visibility == "reference" })
+        assertFalse(allState.isLoading)
 
         // Filter private
         viewModel.setFilterVisibility("private")
@@ -540,6 +540,64 @@ class Phase1ViewModelsTest {
         }
         val mfMatches = myFoodsVm.findDuplicates("Whole Wheat Chapati")
         assertTrue(mfMatches.any { it.id == savedChapati.id })
+    }
+
+    @Test
+    fun testGeminiLoggerEditedDraftPersistsOnSaveAndLog() = runBlocking {
+        val geminiRepo = GeminiRepository()
+        val diaryRepo = DiaryRepository(db)
+        val foodRepo = FoodRepository(db)
+        val viewModel = track(GeminiLoggerViewModel(geminiRepo, diaryRepo, foodRepo, userId = "user-A"))
+
+        // 1. Parse initial JSON draft
+        viewModel.parsePastedJsonDraft("""{"mode":"library_recipe","name":"Original Dish","per100":{"kcal":100.0}}""")
+
+        // 2. Edit draft details (change name, calories, macros, piece weight)
+        viewModel.updateDraftDetails(
+            name = "Edited Special Dish",
+            kcal = 220.0,
+            proteinG = 25.0,
+            carbsG = 15.0,
+            fatG = 8.0,
+            fiberG = 3.0,
+            sodiumMg = 350.0,
+            potassiumMg = 450.0,
+            pieceGrams = 60.0
+        )
+
+        // 3. Confirm save & log
+        var savedCallback = false
+        var loggedCallback = false
+        viewModel.confirmLogEntry(
+            dayKey = "2026-12-18",
+            saveToMyFoods = true,
+            logToDiary = true,
+            onComplete = { saved, logged ->
+                savedCallback = saved
+                loggedCallback = logged
+            }
+        )
+
+        val deadline = System.currentTimeMillis() + 2000
+        while (!viewModel.uiState.value.isLoggedSuccess && System.currentTimeMillis() < deadline) {
+            kotlinx.coroutines.delay(20)
+        }
+
+        assertTrue(savedCallback)
+        assertTrue(loggedCallback)
+
+        // 4. Assert saved food in My Foods has the EDITED name and values
+        val foods = foodRepo.getAvailableFoods("user-A", null)
+        val savedFood = foods.firstOrNull { it.name == "Edited Special Dish" }
+        assertNotNull("Saved food must exist with the EDITED name", savedFood)
+        assertEquals(220.0, savedFood!!.per100.kcal, 0.01)
+        assertEquals(25.0, savedFood.per100.proteinG ?: 0.0, 0.01)
+        assertEquals(60.0, savedFood.pieceGrams() ?: 0.0, 0.01)
+
+        // 5. Assert diary entry snapshot has the EDITED name
+        val diaryEntries = diaryRepo.observeDayEntries("user-A", "2026-12-18").first()
+        assertEquals(1, diaryEntries.size)
+        assertEquals("Edited Special Dish", diaryEntries[0].foodSnapshot.name)
     }
 
     @Test

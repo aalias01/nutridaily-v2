@@ -5,6 +5,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -65,6 +66,7 @@ import com.alvinalias.nutridaily.domain.math.NutritionMath
 import com.alvinalias.nutridaily.domain.model.FoodRecipe
 import com.alvinalias.nutridaily.ui.viewmodel.GeminiLoggerViewModel
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -278,7 +280,6 @@ fun GeminiLoggerSheet(
                         portionGrams = uiState.portionGrams,
                         selectedMeal = uiState.selectedMeal,
                         isSaving = uiState.isSaving,
-                        preferSaveOnly = uiState.inputIntent == "label_recipe",
                         hasHousehold = uiState.hasHousehold,
                         onPortionChanged = { viewModel.setPortionGrams(it) },
                         onMealChanged = { viewModel.setSelectedMeal(it) },
@@ -346,7 +347,6 @@ fun ReviewDraftCard(
     portionGrams: Double,
     selectedMeal: String,
     isSaving: Boolean,
-    preferSaveOnly: Boolean,
     hasHousehold: Boolean,
     onPortionChanged: (Double) -> Unit,
     onMealChanged: (String) -> Unit,
@@ -365,7 +365,7 @@ fun ReviewDraftCard(
     onClearDraft: () -> Unit = {},
     onConfirmLog: (saveToMyFoods: Boolean, shareToHousehold: Boolean, logToDiary: Boolean) -> Unit
 ) {
-    var editingFields by remember(draft) { mutableStateOf(false) }
+    var editingFields by remember { mutableStateOf(false) }
     var nameInput by remember(draft) { mutableStateOf(draft.name ?: "") }
     var kcalInput by remember(draft) { mutableStateOf((draft.per100?.kcal ?: draft.kcal)?.toString() ?: "") }
     var pInput by remember(draft) { mutableStateOf((draft.per100?.proteinG ?: draft.proteinG)?.toString() ?: "") }
@@ -379,6 +379,36 @@ fun ReviewDraftCard(
     var stepsInput by remember(draft) { mutableStateOf(draft.recipe?.steps ?: "") }
     var cookedWeightInput by remember(draft) { mutableStateOf(draft.recipe?.cookedWeightG?.toInt()?.toString() ?: "") }
     var recipeNotesInput by remember(draft) { mutableStateOf(draft.recipe?.notes ?: "") }
+
+    fun commitCurrentEdits() {
+        val validKcal = kcalInput.toDoubleOrNull()?.takeIf { it >= 0.0 } ?: (draft.per100?.kcal ?: draft.kcal ?: 0.0)
+        val editedRecipe = if (draft.mode == "library_recipe") {
+            FoodRecipe(
+                ingredients = ingredientsInput.lines().map { it.trim() }.filter { it.isNotEmpty() },
+                steps = stepsInput.trim(),
+                cookedWeightG = cookedWeightInput.toDoubleOrNull()?.takeIf { it > 0.0 },
+                notes = recipeNotesInput.trim()
+            ).takeIf { it.isNotEmpty() }
+        } else null
+
+        onDraftEdited(
+            nameInput.ifBlank { draft.name ?: "Parsed Meal" },
+            validKcal,
+            pInput.toDoubleOrNull() ?: if (pInput.isBlank()) null else (draft.per100?.proteinG ?: draft.proteinG),
+            cInput.toDoubleOrNull() ?: if (cInput.isBlank()) null else (draft.per100?.carbsG ?: draft.carbsG),
+            fInput.toDoubleOrNull() ?: if (fInput.isBlank()) null else (draft.per100?.fatG ?: draft.fatG),
+            fbInput.toDoubleOrNull() ?: if (fbInput.isBlank()) null else (draft.per100?.fiberG ?: draft.fiberG),
+            naInput.toDoubleOrNull() ?: if (naInput.isBlank()) null else (draft.per100?.sodiumMg ?: draft.sodiumMg),
+            kInput.toDoubleOrNull() ?: if (kInput.isBlank()) null else (draft.per100?.potassiumMg ?: draft.potassiumMg),
+            editedRecipe ?: draft.recipe,
+            if (draft.mode == "library_recipe") pieceGramsInput.toDoubleOrNull()?.takeIf { it > 0.0 } ?: draft.pieceGrams else null
+        )
+    }
+
+    val handleConfirm = { saveToMyFoods: Boolean, shareToHousehold: Boolean, logToDiary: Boolean ->
+        commitCurrentEdits()
+        onConfirmLog(saveToMyFoods, shareToHousehold, logToDiary)
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -400,7 +430,12 @@ fun ReviewDraftCard(
                     TextButton(onClick = onClearDraft) {
                         Text("Clear")
                     }
-                    TextButton(onClick = { editingFields = !editingFields }) {
+                    TextButton(
+                        onClick = {
+                            if (editingFields) commitCurrentEdits()
+                            editingFields = !editingFields
+                        }
+                    ) {
                         Icon(Icons.Default.Edit, contentDescription = "Edit Draft")
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(if (editingFields) "Done" else "Edit")
@@ -427,19 +462,59 @@ fun ReviewDraftCard(
 
             if (editingFields) {
                 val basisLabel = if (draft.mode == "library_recipe") "per 100g" else "portion"
-                OutlinedTextField(value = nameInput, onValueChange = { nameInput = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = kcalInput, onValueChange = { kcalInput = it }, label = { Text("Calories ($basisLabel)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = { Text("Name") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = kcalInput,
+                    onValueChange = { kcalInput = it },
+                    label = { Text("Calories ($basisLabel)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = pInput, onValueChange = { pInput = it }, label = { Text("Protein g") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = cInput, onValueChange = { cInput = it }, label = { Text("Carbs g") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        value = pInput,
+                        onValueChange = { pInput = it },
+                        label = { Text("Protein g") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = cInput,
+                        onValueChange = { cInput = it },
+                        label = { Text("Carbs g") },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = fInput, onValueChange = { fInput = it }, label = { Text("Fat g") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = fbInput, onValueChange = { fbInput = it }, label = { Text("Fiber g") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        value = fInput,
+                        onValueChange = { fInput = it },
+                        label = { Text("Fat g") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = fbInput,
+                        onValueChange = { fbInput = it },
+                        label = { Text("Fiber g") },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = naInput, onValueChange = { naInput = it }, label = { Text("Sodium mg") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = kInput, onValueChange = { kInput = it }, label = { Text("Potassium mg") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        value = naInput,
+                        onValueChange = { naInput = it },
+                        label = { Text("Sodium mg") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = kInput,
+                        onValueChange = { kInput = it },
+                        label = { Text("Potassium mg") },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 if (draft.mode == "library_recipe") {
                     OutlinedTextField(
@@ -483,32 +558,12 @@ fun ReviewDraftCard(
                 }
                 OutlinedButton(
                     onClick = {
-                        val validKcal = kcalInput.toDoubleOrNull()?.takeIf { it >= 0.0 } ?: return@OutlinedButton
-                        val editedRecipe = if (draft.mode == "library_recipe") {
-                            FoodRecipe(
-                                ingredients = ingredientsInput.lines().map { it.trim() }.filter { it.isNotEmpty() },
-                                steps = stepsInput.trim(),
-                                cookedWeightG = cookedWeightInput.toDoubleOrNull()?.takeIf { it > 0.0 },
-                                notes = recipeNotesInput.trim()
-                            ).takeIf { it.isNotEmpty() }
-                        } else null
-                        onDraftEdited(
-                            nameInput.ifBlank { "Parsed Meal" },
-                            validKcal,
-                            pInput.toDoubleOrNull(),
-                            cInput.toDoubleOrNull(),
-                            fInput.toDoubleOrNull(),
-                            fbInput.toDoubleOrNull(),
-                            naInput.toDoubleOrNull(),
-                            kInput.toDoubleOrNull(),
-                            editedRecipe,
-                            if (draft.mode == "library_recipe") pieceGramsInput.toDoubleOrNull()?.takeIf { it > 0.0 } else null
-                        )
+                        commitCurrentEdits()
                         editingFields = false
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Apply Draft Edits")
+                    Text("Done Editing")
                 }
             } else {
                 Text(
@@ -628,17 +683,22 @@ fun ReviewDraftCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val basisText = if (draft.mode == "library_recipe") "${portionGrams.toInt()} g portion" else "Total portion"
-                    Text(text = "$basisText: ${kcal.toInt()} kcal", fontWeight = FontWeight.Bold)
-                    Text(text = "P: ${p?.toInt()?.toString() ?: "—"} g  C: ${c?.toInt()?.toString() ?: "—"} g  F: ${f?.toInt()?.toString() ?: "—"} g")
+                    val basisText = if (draft.mode == "library_recipe") "${formatCleanDecimal(portionGrams)} g portion" else "Total portion"
+                    val pStr = p?.let { formatCleanDecimal(it) } ?: "—"
+                    val cStr = c?.let { formatCleanDecimal(it) } ?: "—"
+                    val fStr = f?.let { formatCleanDecimal(it) } ?: "—"
+                    val naStr = na?.let { formatCleanDecimal(it) } ?: "—"
+                    val kStr = k?.let { formatCleanDecimal(it) } ?: "—"
+                    Text(text = "$basisText: ${formatCleanDecimal(kcal)} kcal", fontWeight = FontWeight.Bold)
+                    Text(text = "P: $pStr g  C: $cStr g  F: $fStr g")
                     Text(
-                        text = "Na: ${na?.toInt()?.toString() ?: "—"} mg  K: ${k?.toInt()?.toString() ?: "—"} mg",
+                        text = "Na: $naStr mg  K: $kStr mg",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (draft.mode == "library_recipe") {
                         Text(
-                            text = "Saved as: ${baseKcal.toInt()} kcal / 100g",
+                            text = "Saved as: ${formatCleanDecimal(baseKcal)} kcal / 100g",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -646,76 +706,129 @@ fun ReviewDraftCard(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (draft.mode == "library_recipe") {
-                    if (preferSaveOnly) {
-                        Button(
-                            onClick = { onConfirmLog(true, false, false) },
-                            enabled = !isSaving,
-                            modifier = Modifier.fillMaxWidth()
+            if (draft.mode == "library_recipe") {
+                var saveToMyFoods by remember(draft) { mutableStateOf(true) }
+                var shareToHousehold by remember(draft) { mutableStateOf(false) }
+                var logToDiary by remember(draft) { mutableStateOf(false) }
+
+                Text(text = "Options:", style = MaterialTheme.typography.labelMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = saveToMyFoods,
+                        onClick = { saveToMyFoods = !saveToMyFoods },
+                        label = { Text("Save to My Foods") }
+                    )
+                    if (hasHousehold) {
+                        FilterChip(
+                            selected = shareToHousehold,
+                            onClick = { shareToHousehold = !shareToHousehold },
+                            label = { Text("Share to Family") }
+                        )
+                    }
+                    FilterChip(
+                        selected = logToDiary,
+                        onClick = { logToDiary = !logToDiary },
+                        label = { Text("Log to Today") }
+                    )
+                }
+
+                AnimatedVisibility(visible = logToDiary) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(text = "Meal Category:", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("Save to My Foods (Don't Log Today)")
-                        }
-                        if (hasHousehold) {
-                            OutlinedButton(
-                                onClick = { onConfirmLog(true, true, false) },
-                                enabled = !isSaving,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Save + Share to Family (Don't Log)")
+                            listOf("breakfast", "lunch", "dinner", "snack").forEach { meal ->
+                                FilterChip(
+                                    selected = selectedMeal == meal,
+                                    onClick = { onMealChanged(meal) },
+                                    label = { Text(meal.capitalizeFirstLetter()) }
+                                )
                             }
                         }
-                    }
 
-                    OutlinedButton(
-                        onClick = { onConfirmLog(true, false, true) },
-                        enabled = !isSaving,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Save to My Foods & Log")
-                    }
-
-                    if (hasHousehold) {
-                        OutlinedButton(
-                            onClick = { onConfirmLog(true, true, true) },
-                            enabled = !isSaving,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Save + Share to Family & Log")
-                        }
-                    }
-
-                    if (!preferSaveOnly) {
-                        OutlinedButton(
-                            onClick = { onConfirmLog(true, false, false) },
-                            enabled = !isSaving,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Save to My Foods Only")
-                        }
-                    }
-                }
-
-                val logOnceButton: @Composable () -> Unit = {
-                    if (draft.mode == "once") {
-                        Button(
-                            onClick = { onConfirmLog(false, false, true) },
-                            enabled = !isSaving,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Log One-Time Meal Today")
-                        }
-                    } else {
-                        TextButton(
-                            onClick = { onConfirmLog(false, false, true) },
-                            enabled = !isSaving,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Log Today Only (Don't Save to My Foods)")
+                        var gramsField by remember(portionGrams) { mutableStateOf(portionGrams.toInt().toString()) }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(text = "Log Portion: ${portionGrams.toInt()} g", style = MaterialTheme.typography.labelLarge)
+                                OutlinedTextField(
+                                    value = gramsField,
+                                    onValueChange = { txt ->
+                                        gramsField = txt
+                                        txt.toDoubleOrNull()?.takeIf { it > 0.0 }?.let(onPortionChanged)
+                                    },
+                                    label = { Text("Grams") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = Modifier.width(100.dp)
+                                )
+                            }
+                            draft.pieceGrams?.takeIf { it > 0.0 }?.let { pg ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(1, 2, 3).forEach { count ->
+                                        val targetGrams = count * pg
+                                        FilterChip(
+                                            selected = kotlin.math.abs(portionGrams - targetGrams) < 0.5,
+                                            onClick = { onPortionChanged(targetGrams) },
+                                            label = { Text("${count}x (${targetGrams.toInt()}g)") }
+                                        )
+                                    }
+                                }
+                            }
+                            Slider(
+                                value = portionGrams.toFloat().coerceIn(10f, 500f),
+                                onValueChange = { onPortionChanged(it.toDouble()) },
+                                valueRange = 10f..500f
+                            )
                         }
                     }
                 }
-                logOnceButton()
+
+                val isActionValid = saveToMyFoods || logToDiary
+                val buttonText = when {
+                    saveToMyFoods && shareToHousehold && logToDiary -> "Save, Share & Log"
+                    saveToMyFoods && shareToHousehold -> "Save & Share to Family"
+                    saveToMyFoods && logToDiary -> "Save & Log"
+                    saveToMyFoods -> "Save to My Foods"
+                    logToDiary -> "Log Today Only"
+                    else -> "Select an action above"
+                }
+                Button(
+                    onClick = { handleConfirm(saveToMyFoods, shareToHousehold, logToDiary) },
+                    enabled = !isSaving && isActionValid,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(buttonText)
+                }
+            } else {
+                Text(text = "Meal Category:", style = MaterialTheme.typography.labelMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("breakfast", "lunch", "dinner", "snack").forEach { meal ->
+                        FilterChip(
+                            selected = selectedMeal == meal,
+                            onClick = { onMealChanged(meal) },
+                            label = { Text(meal.capitalizeFirstLetter()) }
+                        )
+                    }
+                }
+                Button(
+                    onClick = { handleConfirm(false, false, true) },
+                    enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Log One-Time Meal Today")
+                }
             }
         }
     }
@@ -723,4 +836,9 @@ fun ReviewDraftCard(
 
 private fun String.capitalizeFirstLetter(): String {
     return this.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
+}
+
+private fun formatCleanDecimal(value: Double): String {
+    val rounded = (value * 10.0).roundToInt() / 10.0
+    return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
 }

@@ -267,7 +267,7 @@ fun QuickMealAddDialog(
 
                                     if (row.candidates.isEmpty()) {
                                         Text(
-                                            text = "No match found in My Foods or USDA Catalog for \"${row.segment.spokenLabel}\".",
+                                            text = "No match found in My Foods for \"${row.segment.spokenLabel}\".",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = NutriColors.amberColor()
                                         )
@@ -291,7 +291,7 @@ fun QuickMealAddDialog(
                                         ) {
                                             row.candidates.forEach { cand ->
                                                 val selected = row.selectedFood?.id == cand.food.id
-                                                val tag = if (cand.isPersonal) "My Food" else "USDA"
+                                                val tag = "My Food"
                                                 FilterChip(
                                                     selected = selected,
                                                     onClick = {

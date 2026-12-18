@@ -415,7 +415,7 @@ object QuickMealParser {
     }
 
     /**
-     * Ranks closest matches across loggable foods (personal My Foods + USDA catalog).
+     * Ranks closest matches across loggable foods (personal My Foods).
      * Excludes unimported Family Pool items owned by other household members and strips
      * internal `__`-prefixed provenance aliases before scoring.
      */
@@ -429,17 +429,16 @@ object QuickMealParser {
         if (q.isEmpty()) return emptyList()
         val scored = mutableListOf<FoodMatchCandidate>()
         for (food in allFoods) {
-            val isPersonal = food.ownerUserId == currentUserId && food.visibility != "reference"
-            val isCatalog = food.visibility == "reference"
-            if (!isPersonal && !isCatalog) continue
+            val isPersonal = food.ownerUserId == currentUserId
+            if (!isPersonal) continue
 
             val humanAliases = food.aliases.filterNot { it.startsWith("__") }
             val searchable = listOf(food.name) + humanAliases
-            val multiplier = if (isPersonal) 1.05 else 1.0
-            val minThreshold = if (isPersonal) 0.35 else 0.40
+            val multiplier = 1.05
+            val minThreshold = 0.35
             val bestScore = searchable.maxOfOrNull { scoreMatch(q, it) * multiplier } ?: 0.0
             if (bestScore >= minThreshold) {
-                scored.add(FoodMatchCandidate(food = food, isPersonal = isPersonal, score = bestScore))
+                scored.add(FoodMatchCandidate(food = food, isPersonal = true, score = bestScore))
             }
         }
         return scored
