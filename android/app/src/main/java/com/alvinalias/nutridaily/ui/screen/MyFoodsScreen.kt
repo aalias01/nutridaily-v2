@@ -334,10 +334,11 @@ fun MyFoodsScreen(
                             onLog = { loggingFood = food },
                             onEdit = { editingFood = food },
                             onToggleShare = { viewModel.toggleVisibility(food) },
-                            onSyncFromPool = if (poolUpdated && poolSource != null && importOwnerLabel != null) {
+                            onSyncFromPool = if (poolUpdated && poolSource != null) {
+                                val ownerName = importOwnerLabel ?: "Member"
                                 {
-                                    if (importProv?.localModified == true) {
-                                        pendingOverwriteImport = Triple(food, poolSource, importOwnerLabel)
+                                    if (importProv.localModified) {
+                                        pendingOverwriteImport = Triple(food, poolSource, ownerName)
                                     } else {
                                         viewModel.overwriteImportedFromPool(food.id, poolSource)
                                     }
@@ -648,14 +649,15 @@ fun MyFoodsScreen(
                 },
                 dismissButton = {
                     Row {
-                        if (newerPool && poolSource != null) {
+                        val syncSource = poolSource
+                        if (newerPool && syncSource != null) {
                             TextButton(
                                 onClick = {
                                     pendingDeviationNotice = null
                                     if (localMod) {
-                                        pendingOverwriteImport = Triple(localFood, poolSource, sourceOwnerName)
+                                        pendingOverwriteImport = Triple(localFood, syncSource, sourceOwnerName)
                                     } else {
-                                        viewModel.overwriteImportedFromPool(localFood.id, poolSource)
+                                        viewModel.overwriteImportedFromPool(localFood.id, syncSource)
                                     }
                                 }
                             ) { Text("Sync Update") }

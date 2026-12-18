@@ -31,6 +31,10 @@ data class TodayUiState(
     val daySummary: DaySummary? = null,
     val dayGoal: DayGoalEntity? = null,
     val phaseTarget: PhaseTargetEntity? = null,
+    val activeTodayPhaseTarget: PhaseTargetEntity? = null,
+    val upcomingPhaseTarget: PhaseTargetEntity? = null,
+    val phaseTargetHistory: List<PhaseTargetEntity> = emptyList(),
+    val hasAddEventsToday: Boolean = false,
     val hasLoggedToday: Boolean = false,
     val weightKg: Double? = null,
     val weightUnit: String = "kg", // "kg" | "lbs"
@@ -46,7 +50,8 @@ class TodayViewModel(
     private val weightRepository: WeightRepository,
     private val foodRepository: FoodRepository? = null,
     private val userIdFlow: StateFlow<String>,
-    private val keystoreManager: KeystoreManager? = null
+    private val keystoreManager: KeystoreManager? = null,
+    private val onTargetsMutated: () -> Unit = {}
 ) : ViewModel() {
 
     constructor(
@@ -156,6 +161,10 @@ class TodayViewModel(
                     val summary = diaryRepository.getDaySummary(activeUserId, dayKey)
                     val goal = diaryRepository.getDayGoal(activeUserId, dayKey)
                     val phase = diaryRepository.getCurrentPhaseTarget(activeUserId, dayKey)
+                    val targetHistory = diaryRepository.getPhaseTargetHistory(activeUserId)
+                    val activeTodayPhase = if (dayKey == today) phase else diaryRepository.getCurrentPhaseTarget(activeUserId, today)
+                    val upcomingPhase = targetHistory.firstOrNull { it.effectiveFromDay > today }
+                    val hasAddToday = diaryRepository.hasAddEventsOnDay(activeUserId, today)
                     val weights = weightRepository.getWeights(activeUserId)
                     val weightEntry = weights.find { it.dayKey == dayKey }
                     val loggable = loadLoggableFoodsForUser(activeUserId)
@@ -167,6 +176,10 @@ class TodayViewModel(
                         daySummary = summary,
                         dayGoal = goal,
                         phaseTarget = phase,
+                        activeTodayPhaseTarget = activeTodayPhase,
+                        upcomingPhaseTarget = upcomingPhase,
+                        phaseTargetHistory = targetHistory,
+                        hasAddEventsToday = hasAddToday,
                         hasLoggedToday = entries.isNotEmpty() && dayKey == today,
                         weightKg = weightEntry?.weightKg,
                         weightUnit = unit,
@@ -294,7 +307,8 @@ class TodayViewModel(
         fatG: Double,
         fiberG: Double,
         sodiumMg: Double,
-        potassiumMg: Double
+        potassiumMg: Double,
+        applyToday: Boolean = true
     ) {
         viewModelScope.launch {
             diaryRepository.savePhaseTarget(
@@ -305,9 +319,11 @@ class TodayViewModel(
                 fatG = fatG,
                 fiberG = fiberG,
                 sodiumMg = sodiumMg,
-                potassiumMg = potassiumMg
+                potassiumMg = potassiumMg,
+                applyToday = applyToday
             )
             loadDayData(_uiState.value.selectedDayKey)
+            onTargetsMutated()
         }
     }
 }

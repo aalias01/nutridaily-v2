@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.alvinalias.nutridaily.data.keystore.KeystoreManager
+import com.alvinalias.nutridaily.data.local.entity.PhaseTargetEntity
+import com.alvinalias.nutridaily.data.repository.DiaryRepository
 import com.alvinalias.nutridaily.data.supabase.AuthRepository
 import com.alvinalias.nutridaily.data.supabase.AuthState
 import com.alvinalias.nutridaily.data.supabase.HouseholdMemberDto
 import com.alvinalias.nutridaily.data.supabase.HouseholdRepository
+import com.alvinalias.nutridaily.domain.util.TimeUtil
 import com.alvinalias.nutridaily.ui.HealthConnectUtil
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,13 +34,19 @@ data class SettingsUiState(
     val householdMembers: List<HouseholdMemberDto> = emptyList(),
     val memberAliases: Map<String, String> = emptyMap(),
     val lastInviteToken: String? = null,
-    val householdStatusMessage: String? = null
+    val householdStatusMessage: String? = null,
+    val activeTodayTarget: PhaseTargetEntity? = null,
+    val upcomingTarget: PhaseTargetEntity? = null,
+    val phaseTargetHistory: List<PhaseTargetEntity> = emptyList(),
+    val hasAddEventsToday: Boolean = false
 )
 
 class SettingsViewModel(
     private val keystoreManager: KeystoreManager,
     private val authRepository: AuthRepository,
-    private val householdRepository: HouseholdRepository? = null
+    private val householdRepository: HouseholdRepository? = null,
+    private val diaryRepository: DiaryRepository? = null,
+    private val onTargetsMutated: () -> Unit = {}
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -58,7 +67,62 @@ class SettingsViewModel(
                 if (state is AuthState.SignedIn) {
                     refreshHousehold()
                 }
+                refreshPhaseTargets()
             }
+        }
+        refreshPhaseTargets()
+    }
+
+    private suspend fun reloadPhaseTargets(uid: String = authRepository.getCurrentUserId()) {
+        val repo = diaryRepository ?: return
+        val today = TimeUtil.todayLocalDayKey()
+        val history = repo.getPhaseTargetHistory(uid)
+        val activeToday = repo.getCurrentPhaseTarget(uid, today)
+        val upcoming = history.firstOrNull { it.effectiveFromDay > today }
+        val hasAddToday = repo.hasAddEventsOnDay(uid, today)
+        _uiState.value = _uiState.value.copy(
+            activeTodayTarget = activeToday,
+            upcomingTarget = upcoming,
+            phaseTargetHistory = history,
+            hasAddEventsToday = hasAddToday
+        )
+    }
+
+    fun refreshPhaseTargets() {
+        val uid = authRepository.getCurrentUserId()
+        viewModelScope.launch {
+            reloadPhaseTargets(uid)
+        }
+    }
+
+    fun savePhaseTarget(
+        kcal: Double,
+        proteinG: Double,
+        carbsG: Double,
+        fatG: Double,
+        fiberG: Double,
+        sodiumMg: Double,
+        potassiumMg: Double,
+        applyToday: Boolean = true,
+        onSaved: () -> Unit = {}
+    ) {
+        val repo = diaryRepository ?: return
+        val uid = authRepository.getCurrentUserId()
+        viewModelScope.launch {
+            repo.savePhaseTarget(
+                userId = uid,
+                kcal = kcal,
+                proteinG = proteinG,
+                carbsG = carbsG,
+                fatG = fatG,
+                fiberG = fiberG,
+                sodiumMg = sodiumMg,
+                potassiumMg = potassiumMg,
+                applyToday = applyToday
+            )
+            reloadPhaseTargets(uid)
+            onTargetsMutated()
+            onSaved()
         }
     }
 

@@ -1,6 +1,7 @@
 package com.alvinalias.nutridaily.ui.screen
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -21,8 +22,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -63,13 +67,15 @@ import com.alvinalias.nutridaily.BuildConfig
 import com.alvinalias.nutridaily.data.supabase.AuthState
 import com.alvinalias.nutridaily.ui.theme.NutriColors
 import com.alvinalias.nutridaily.ui.viewmodel.SettingsViewModel
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onSyncNow: () -> Unit = {},
-    onHealthConnectOptedIn: () -> Unit = {}
+    onHealthConnectOptedIn: () -> Unit = {},
+    onTargetsUpdated: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -81,6 +87,8 @@ fun SettingsScreen(
     var inviteTokenInput by remember { mutableStateOf("") }
     var renamingMemberId by remember { mutableStateOf<String?>(null) }
     var renameAliasInput by remember { mutableStateOf("") }
+    var showPhaseTargetDialog by remember { mutableStateOf(false) }
+    var showTargetHistory by remember { mutableStateOf(false) }
 
     val hcPermissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
@@ -95,6 +103,7 @@ fun SettingsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.checkHealthConnect(context)
+        viewModel.refreshPhaseTargets()
     }
 
     LaunchedEffect(uiState.syncNoticeId) {
@@ -158,7 +167,87 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Health Connect Integration Section
+            // 2. Phase Targets & History (like NutriDaily v1)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Tune, contentDescription = "Phase Targets")
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Phase Targets & History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(onClick = { showPhaseTargetDialog = true }) {
+                            Text("Edit")
+                        }
+                    }
+
+                    val active = uiState.activeTodayTarget
+                    Text(
+                        text = if (active != null) {
+                            "Active today (${active.effectiveFromDay}): ${active.kcal.roundToInt()} kcal · P ${active.proteinG.roundToInt()}g · C ${active.carbsG.roundToInt()}g · F ${active.fatG.roundToInt()}g · Fiber ${active.fiberG.roundToInt()}g"
+                        } else {
+                            "Using defaults: 2000 kcal · P 150g · C 200g · F 65g · Fiber 30g"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    uiState.upcomingTarget?.let { next ->
+                        Text(
+                            text = "Scheduled from ${next.effectiveFromDay}: ${next.kcal.roundToInt()} kcal · P ${next.proteinG.roundToInt()}g · C ${next.carbsG.roundToInt()}g · F ${next.fatG.roundToInt()}g",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    if (uiState.phaseTargetHistory.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showTargetHistory = !showTargetHistory }
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Saved target versions (${uiState.phaseTargetHistory.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Icon(
+                                imageVector = if (showTargetHistory) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (showTargetHistory) "Collapse History" else "Expand History",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (showTargetHistory) {
+                            uiState.phaseTargetHistory.forEachIndexed { idx, rev ->
+                                val isActive = rev.id == active?.id
+                                val isScheduled = rev.id == uiState.upcomingTarget?.id
+                                val badge = when {
+                                    isActive -> "Active"
+                                    isScheduled -> "Scheduled"
+                                    else -> "Past"
+                                }
+                                Text(
+                                    text = "#${uiState.phaseTargetHistory.size - idx} · From ${rev.effectiveFromDay} ($badge): ${rev.kcal.roundToInt()} kcal · P${rev.proteinG.roundToInt()} C${rev.carbsG.roundToInt()} F${rev.fatG.roundToInt()} · Na ${rev.sodiumMg.roundToInt()} / K ${rev.potassiumMg.roundToInt()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isActive || isScheduled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Health Connect Integration Section
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -414,6 +503,21 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+            )
+        }
+
+        if (showPhaseTargetDialog) {
+            PhaseTargetDialog(
+                currentTarget = uiState.activeTodayTarget,
+                upcomingTarget = uiState.upcomingTarget,
+                hasLoggedToday = uiState.hasAddEventsToday,
+                onDismiss = { showPhaseTargetDialog = false },
+                onSave = { kcal, p, c, f, fb, na, k, applyToday ->
+                    viewModel.savePhaseTarget(kcal, p, c, f, fb, na, k, applyToday = applyToday) {
+                        onTargetsUpdated()
+                    }
+                    showPhaseTargetDialog = false
+                }
             )
         }
 

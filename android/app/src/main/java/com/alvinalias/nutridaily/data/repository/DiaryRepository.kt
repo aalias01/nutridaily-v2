@@ -88,10 +88,22 @@ class DiaryRepository(
             db.targetDao().getEffectiveTargetForDay(userId, dayKey)
         }
 
+    suspend fun getPhaseTargetHistory(userId: String): List<PhaseTargetEntity> =
+        withContext(Dispatchers.IO) {
+            db.targetDao().getTargetsForUser(userId)
+        }
+
+    suspend fun hasAddEventsOnDay(userId: String, dayKey: String): Boolean =
+        withContext(Dispatchers.IO) {
+            db.ledgerDao().getEventsForDay(userId, dayKey).any { it.op == "add" }
+        }
+
     /**
-     * Saves a new PhaseTarget row. Per v2_android_spec.md §3:
-     * Updating targets after food is logged today writes effectiveFromDay = tomorrow,
-     * preserving today's and past days' targets intact.
+     * Saves a new PhaseTarget row.
+     * By default (`applyToday = true`), updates take effect immediately today even if meals were
+     * already logged (also refreshing today's DayGoal targetKcal when no Reduced/Fast plan is active
+     * so Today's calorie ring updates immediately while preserving Scenario 4's offline tie-breaker).
+     * When `applyToday = false` and today already has logged meals, writes `effectiveFromDay = tomorrow`.
      */
     suspend fun savePhaseTarget(
         userId: String,
@@ -102,11 +114,12 @@ class DiaryRepository(
         fiberG: Double,
         sodiumMg: Double,
         potassiumMg: Double,
-        naKRatio: Double? = 1.0
+        naKRatio: Double? = 1.0,
+        applyToday: Boolean = false
     ): PhaseTargetEntity = withContext(Dispatchers.IO) {
         val today = TimeUtil.todayLocalDayKey()
-        val hasLoggedToday = db.ledgerDao().getEventsForDay(userId, today).isNotEmpty()
-        val effectiveFromDay = if (hasLoggedToday) TimeUtil.addDays(today, 1) else today
+        val hasAddToday = db.ledgerDao().getEventsForDay(userId, today).any { it.op == "add" }
+        val effectiveFromDay = if (applyToday || !hasAddToday) today else TimeUtil.addDays(today, 1)
 
         val target = PhaseTargetEntity(
             id = UUID.randomUUID().toString(),
@@ -124,6 +137,28 @@ class DiaryRepository(
             synced = false
         )
         db.targetDao().upsertPhaseTarget(target)
+
+        if (effectiveFromDay == today && hasAddToday) {
+            val existingGoal = db.goalDao().getDayGoal(userId, today)
+            val nowIso = TimeUtil.nowUtcIso()
+            val updatedGoal = DayGoalEntity(
+                id = existingGoal?.id ?: UUID.randomUUID().toString(),
+                userId = userId,
+                dayKey = today,
+                intent = existingGoal?.intent,
+                targetKcal = if (existingGoal?.intent == null) target.kcal else existingGoal.targetKcal,
+                baseKcal = target.kcal,
+                planClearedAt = existingGoal?.planClearedAt,
+                planUpdatedAt = nowIso,
+                incomplete = existingGoal?.incomplete ?: false,
+                incompleteSource = existingGoal?.incompleteSource,
+                incompleteOverride = existingGoal?.incompleteOverride,
+                incompleteUpdatedAt = existingGoal?.incompleteUpdatedAt,
+                synced = false
+            )
+            db.goalDao().upsertDayGoal(updatedGoal)
+        }
+
         target
     }
 

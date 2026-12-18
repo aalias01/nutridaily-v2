@@ -60,7 +60,8 @@ class NutriDailyApp : Application() {
                             weightRepository = weightRepository,
                             foodRepository = foodRepository,
                             userIdFlow = authRepository.currentUserIdFlow,
-                            keystoreManager = keystoreManager
+                            keystoreManager = keystoreManager,
+                            onTargetsMutated = { CloudSyncWorker.enqueueImmediate(applicationContext) }
                         ) as T
                     modelClass.isAssignableFrom(MyFoodsViewModel::class.java) ->
                         MyFoodsViewModel(
@@ -83,7 +84,9 @@ class NutriDailyApp : Application() {
                         SettingsViewModel(
                             keystoreManager = keystoreManager,
                             authRepository = authRepository,
-                            householdRepository = householdRepository
+                            householdRepository = householdRepository,
+                            diaryRepository = diaryRepository,
+                            onTargetsMutated = { CloudSyncWorker.enqueueImmediate(applicationContext) }
                         ) as T
                     modelClass.isAssignableFrom(InsightsViewModel::class.java) ->
                         InsightsViewModel(

@@ -72,6 +72,7 @@ fun MainScreen(
                     selected = selectedTab == NavTab.TODAY,
                     onClick = {
                         pendingMealForLog = null
+                        todayViewModel.refreshCurrentDay()
                         selectedTab = NavTab.TODAY
                     },
                     icon = { Icon(Icons.Default.CalendarToday, contentDescription = "Today") },
@@ -107,7 +108,10 @@ fun MainScreen(
                 )
                 NavigationBarItem(
                     selected = selectedTab == NavTab.SETTINGS,
-                    onClick = { selectedTab = NavTab.SETTINGS },
+                    onClick = {
+                        settingsViewModel.refreshPhaseTargets()
+                        selectedTab = NavTab.SETTINGS
+                    },
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
                     label = { Text("Settings") }
                 )
@@ -171,7 +175,8 @@ fun MainScreen(
                 NavTab.SETTINGS -> SettingsScreen(
                     viewModel = settingsViewModel,
                     onSyncNow = onSyncNow,
-                    onHealthConnectOptedIn = onHealthConnectOptedIn
+                    onHealthConnectOptedIn = onHealthConnectOptedIn,
+                    onTargetsUpdated = { todayViewModel.refreshCurrentDay() }
                 )
             }
         }

@@ -89,6 +89,7 @@ import com.alvinalias.nutridaily.domain.util.TimeUtil
 import com.alvinalias.nutridaily.ui.theme.NutriColors
 import com.alvinalias.nutridaily.ui.viewmodel.TodayViewModel
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -360,11 +361,12 @@ fun TodayScreen(
 
         if (showPhaseTargetDialog) {
             PhaseTargetDialog(
-                currentTarget = uiState.phaseTarget,
-                hasLoggedToday = uiState.hasLoggedToday,
+                currentTarget = uiState.activeTodayPhaseTarget ?: uiState.phaseTarget,
+                upcomingTarget = uiState.upcomingPhaseTarget,
+                hasLoggedToday = uiState.hasAddEventsToday,
                 onDismiss = { showPhaseTargetDialog = false },
-                onSave = { kcal, p, c, f, fb, na, k ->
-                    viewModel.savePhaseTarget(kcal, p, c, f, fb, na, k)
+                onSave = { kcal, p, c, f, fb, na, k, applyToday ->
+                    viewModel.savePhaseTarget(kcal, p, c, f, fb, na, k, applyToday = applyToday)
                     showPhaseTargetDialog = false
                 }
             )
@@ -1322,9 +1324,11 @@ fun DayStatusDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PhaseTargetDialog(
     currentTarget: PhaseTargetEntity?,
+    upcomingTarget: PhaseTargetEntity? = null,
     hasLoggedToday: Boolean,
     onDismiss: () -> Unit,
     onSave: (
@@ -1334,18 +1338,41 @@ fun PhaseTargetDialog(
         f: Double,
         fb: Double,
         na: Double,
-        k: Double
+        k: Double,
+        applyToday: Boolean
     ) -> Unit
 ) {
-    var kcalText by remember { mutableStateOf((currentTarget?.kcal ?: 2000.0).toInt().toString()) }
-    var pText by remember { mutableStateOf((currentTarget?.proteinG ?: 150.0).toInt().toString()) }
-    var cText by remember { mutableStateOf((currentTarget?.carbsG ?: 200.0).toInt().toString()) }
-    var fText by remember { mutableStateOf((currentTarget?.fatG ?: 65.0).toInt().toString()) }
-    var fbText by remember { mutableStateOf((currentTarget?.fiberG ?: 30.0).toInt().toString()) }
-    var naText by remember { mutableStateOf((currentTarget?.sodiumMg ?: 2300.0).toInt().toString()) }
-    var kText by remember { mutableStateOf((currentTarget?.potassiumMg ?: 3510.0).toInt().toString()) }
+    val editorSeed = upcomingTarget ?: currentTarget
+    var kcalText by remember(editorSeed?.id, editorSeed?.kcal) {
+        mutableStateOf((editorSeed?.kcal ?: 2000.0).toInt().toString())
+    }
+    var pText by remember(editorSeed?.id, editorSeed?.proteinG) {
+        mutableStateOf((editorSeed?.proteinG ?: 150.0).toInt().toString())
+    }
+    var cText by remember(editorSeed?.id, editorSeed?.carbsG) {
+        mutableStateOf((editorSeed?.carbsG ?: 200.0).toInt().toString())
+    }
+    var fText by remember(editorSeed?.id, editorSeed?.fatG) {
+        mutableStateOf((editorSeed?.fatG ?: 65.0).toInt().toString())
+    }
+    var fbText by remember(editorSeed?.id, editorSeed?.fiberG) {
+        mutableStateOf((editorSeed?.fiberG ?: 30.0).toInt().toString())
+    }
+    var naText by remember(editorSeed?.id, editorSeed?.sodiumMg) {
+        mutableStateOf((editorSeed?.sodiumMg ?: 2300.0).toInt().toString())
+    }
+    var kText by remember(editorSeed?.id, editorSeed?.potassiumMg) {
+        mutableStateOf((editorSeed?.potassiumMg ?: 3510.0).toInt().toString())
+    }
+    var applyToday by remember(hasLoggedToday, upcomingTarget?.id) { mutableStateOf(true) }
 
     val parsedKcal = kcalText.toDoubleOrNull()
+    val parsedP = pText.toDoubleOrNull() ?: 150.0
+    val parsedC = cText.toDoubleOrNull() ?: 200.0
+    val parsedF = fText.toDoubleOrNull() ?: 65.0
+    val atwaterKcal = (4.0 * parsedP + 4.0 * parsedC + 9.0 * parsedF).roundToInt()
+    val atwaterMismatch = parsedKcal != null && parsedKcal > 0.0 &&
+        abs(atwaterKcal - parsedKcal) / parsedKcal > 0.10
     val isValid = parsedKcal != null && parsedKcal in 800.0..6000.0
 
     AlertDialog(
@@ -1356,27 +1383,127 @@ fun PhaseTargetDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val statusBanner = when {
+                    upcomingTarget != null ->
+                        "Active today: ${currentTarget?.kcal?.toInt() ?: 2000} kcal · Scheduled from ${upcomingTarget.effectiveFromDay}: ${upcomingTarget.kcal.toInt()} kcal."
+                    currentTarget != null ->
+                        "Active target: ${currentTarget.kcal.toInt()} kcal (from ${currentTarget.effectiveFromDay})."
+                    else ->
+                        "Using defaults (2000 kcal) — save to persist custom targets."
+                }
                 Text(
-                    text = if (hasLoggedToday) {
-                        "Food already logged today: new targets take effect tomorrow (past days stay intact)."
-                    } else {
-                        "No food logged today yet: new targets take effect today."
-                    },
+                    text = statusBanner,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
                 )
-                OutlinedTextField(value = kcalText, onValueChange = { kcalText = it }, label = { Text("Calories (800–6000) *") })
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = pText, onValueChange = { pText = it }, label = { Text("Protein g") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = cText, onValueChange = { cText = it }, label = { Text("Carbs g") }, modifier = Modifier.weight(1f))
+
+                if (hasLoggedToday) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilterChip(
+                            selected = applyToday,
+                            onClick = { applyToday = true },
+                            label = { Text("Apply Today", style = MaterialTheme.typography.labelSmall) }
+                        )
+                        FilterChip(
+                            selected = !applyToday,
+                            onClick = { applyToday = false },
+                            label = { Text("Start Tomorrow", style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = kcalText,
+                    onValueChange = { kcalText = it },
+                    label = { Text("Calories (800–6000) *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true
+                )
+                if (!isValid && kcalText.isNotBlank()) {
+                    Text(
+                        text = "Calories must be between 800 and 6000.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = fText, onValueChange = { fText = it }, label = { Text("Fat g") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = fbText, onValueChange = { fbText = it }, label = { Text("Fiber g") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        value = pText,
+                        onValueChange = { pText = it },
+                        label = { Text("Protein g") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = cText,
+                        onValueChange = { cText = it },
+                        label = { Text("Carbs g") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = naText, onValueChange = { naText = it }, label = { Text("Sodium mg") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = kText, onValueChange = { kText = it }, label = { Text("Potassium mg") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        value = fText,
+                        onValueChange = { fText = it },
+                        label = { Text("Fat g") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = fbText,
+                        onValueChange = { fbText = it },
+                        label = { Text("Fiber g") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = naText,
+                        onValueChange = { naText = it },
+                        label = { Text("Sodium mg") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = kText,
+                        onValueChange = { kText = it },
+                        label = { Text("Potassium mg") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (atwaterMismatch) {
+                            "Macros ≈ $atwaterKcal kcal (>10% from Calories)"
+                        } else {
+                            "Macros energy ≈ $atwaterKcal kcal"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (atwaterMismatch) NutriColors.amberColor() else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (atwaterMismatch && atwaterKcal in 800..6000) {
+                        TextButton(onClick = { kcalText = atwaterKcal.toString() }) {
+                            Text("Set $atwaterKcal")
+                        }
+                    }
                 }
             }
         },
@@ -1386,12 +1513,13 @@ fun PhaseTargetDialog(
                 onClick = {
                     onSave(
                         parsedKcal ?: return@Button,
-                        pText.toDoubleOrNull() ?: 150.0,
-                        cText.toDoubleOrNull() ?: 200.0,
-                        fText.toDoubleOrNull() ?: 65.0,
+                        parsedP,
+                        parsedC,
+                        parsedF,
                         fbText.toDoubleOrNull() ?: 30.0,
                         naText.toDoubleOrNull() ?: 2300.0,
-                        kText.toDoubleOrNull() ?: 3510.0
+                        kText.toDoubleOrNull() ?: 3510.0,
+                        applyToday
                     )
                 }
             ) { Text("Save Target") }

@@ -199,6 +199,104 @@ class Phase1ViewModelsTest {
     }
 
     @Test
+    fun testPhaseTargetsPersistApplyTodayTomorrowAndHistoryInSettingsAndToday() = runBlocking {
+        val fakePrefs = FakeSharedPreferences()
+        val keystoreManager = KeystoreManager(ApplicationProviderContext(), fakePrefs)
+        val authRepo = AuthRepository(keystoreManager, supabaseClientProvider = { null })
+        val diaryRepo = DiaryRepository(db)
+        val weightRepo = WeightRepository(db)
+        val userId = authRepo.getCurrentUserId()
+        val today = com.alvinalias.nutridaily.domain.util.TimeUtil.todayLocalDayKey()
+        val tomorrow = com.alvinalias.nutridaily.domain.util.TimeUtil.addDays(today, 1)
+
+        // Log breakfast on today first (creates add event under default 2000 kcal)
+        diaryRepo.logEntry(
+            userId = userId,
+            dayKey = today,
+            meal = "breakfast",
+            foodSnapshot = FoodSnapshot(name = "Eggs", kcal = 220.0, grams = 140.0),
+            source = "library"
+        )
+
+        var targetMutatedCount = 0
+        val settingsVm = track(
+            SettingsViewModel(
+                keystoreManager = keystoreManager,
+                authRepository = authRepo,
+                diaryRepository = diaryRepo,
+                onTargetsMutated = { targetMutatedCount++ }
+            )
+        )
+        val todayVm = track(
+            TodayViewModel(
+                diaryRepository = diaryRepo,
+                weightRepository = weightRepo,
+                userIdFlow = authRepo.currentUserIdFlow,
+                keystoreManager = keystoreManager,
+                onTargetsMutated = { targetMutatedCount++ }
+            )
+        )
+
+        // Apply Today overrides today even though breakfast was already logged
+        var savedCallbackFired = false
+        settingsVm.savePhaseTarget(
+            kcal = 1750.0,
+            proteinG = 145.0,
+            carbsG = 160.0,
+            fatG = 55.0,
+            fiberG = 28.0,
+            sodiumMg = 2100.0,
+            potassiumMg = 3510.0,
+            applyToday = true,
+            onSaved = { savedCallbackFired = true }
+        )
+        val applyDeadline = System.currentTimeMillis() + 2000
+        while ((!savedCallbackFired || settingsVm.uiState.value.activeTodayTarget?.kcal != 1750.0) &&
+            System.currentTimeMillis() < applyDeadline
+        ) {
+            kotlinx.coroutines.delay(20)
+        }
+        assertTrue(savedCallbackFired)
+        assertEquals(1750.0, settingsVm.uiState.value.activeTodayTarget!!.kcal, 0.01)
+        assertNull(settingsVm.uiState.value.upcomingTarget)
+        assertEquals(1, settingsVm.uiState.value.phaseTargetHistory.size)
+
+        todayVm.refreshCurrentDay()
+        val todayDeadline = System.currentTimeMillis() + 2000
+        while ((todayVm.uiState.value.daySummary?.resolvedTargetKcal != 1750.0) &&
+            System.currentTimeMillis() < todayDeadline
+        ) {
+            kotlinx.coroutines.delay(20)
+        }
+        assertEquals(1750.0, todayVm.uiState.value.daySummary!!.resolvedTargetKcal, 0.01)
+        assertEquals(145.0, todayVm.uiState.value.phaseTarget!!.proteinG, 0.01)
+        assertTrue(todayVm.uiState.value.hasAddEventsToday)
+
+        // Start Tomorrow schedules tomorrow while preserving active today 1750 and populating upcomingTarget
+        todayVm.savePhaseTarget(
+            kcal = 1900.0,
+            proteinG = 155.0,
+            carbsG = 190.0,
+            fatG = 60.0,
+            fiberG = 32.0,
+            sodiumMg = 2200.0,
+            potassiumMg = 3600.0,
+            applyToday = false
+        )
+        val tomorrowDeadline = System.currentTimeMillis() + 2000
+        while ((todayVm.uiState.value.upcomingPhaseTarget?.kcal != 1900.0) &&
+            System.currentTimeMillis() < tomorrowDeadline
+        ) {
+            kotlinx.coroutines.delay(20)
+        }
+        assertEquals(1750.0, todayVm.uiState.value.daySummary!!.resolvedTargetKcal, 0.01)
+        assertEquals(tomorrow, todayVm.uiState.value.upcomingPhaseTarget!!.effectiveFromDay)
+        assertEquals(1900.0, todayVm.uiState.value.upcomingPhaseTarget!!.kcal, 0.01)
+        assertEquals(2, todayVm.uiState.value.phaseTargetHistory.size)
+        assertEquals(2, targetMutatedCount)
+    }
+
+    @Test
     fun testHealthConnectExportQueueWorkerGating() = runBlocking {
         val fakePrefs = FakeSharedPreferences()
         val keystoreManager = KeystoreManager(ApplicationProviderContext(), fakePrefs)
