@@ -133,6 +133,13 @@ fun MainScreen(
                         geminiLoggerViewModel.setSelectedMeal(meal)
                         myFoodsViewModel.loadFoods()
                         selectedTab = NavTab.MY_FOODS
+                    },
+                    onSendToAiForMeal = { meal, query ->
+                        pendingMealForLog = null
+                        geminiLoggerViewModel.refreshTier()
+                        geminiLoggerViewModel.setSelectedMeal(meal)
+                        geminiLoggerViewModel.setPromptText(query)
+                        selectedTab = NavTab.LOG_AI
                     }
                 )
                 NavTab.MY_FOODS -> MyFoodsScreen(

@@ -1,5 +1,6 @@
 package com.alvinalias.nutridaily.ui.screen
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,9 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -29,11 +33,15 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.UnfoldLess
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -67,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alvinalias.nutridaily.data.repository.FoodItem
 import com.alvinalias.nutridaily.domain.math.NutritionMath
@@ -108,6 +117,9 @@ fun MyFoodsScreen(
     var deletingFood by remember { mutableStateOf<FoodItem?>(null) }
     var pendingDuplicateCreate by remember { mutableStateOf<PendingDuplicateCreate?>(null) }
     var pendingOverwriteImport by remember { mutableStateOf<Triple<FoodItem, FoodItem, String>?>(null) } // existingLocal, poolSource, ownerLabel
+    var pendingDeviationNotice by remember { mutableStateOf<Triple<FoodItem, FoodItem?, String>?>(null) } // localFood, poolSource?, ownerLabel
+    var allExpanded by remember(uiState.filterVisibility) { mutableStateOf(false) }
+    var cardExpandOverrides by remember(uiState.filterVisibility) { mutableStateOf(emptyMap<String, Boolean>()) }
 
     LaunchedEffect(uiState.statusNotice) {
         val msg = uiState.statusNotice
@@ -124,7 +136,32 @@ fun MyFoodsScreen(
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                title = { Text("My Foods & Family Recipes", fontWeight = FontWeight.Bold) }
+                title = {
+                    Text(
+                        text = "My Foods & Family Recipes",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                actions = {
+                    if (uiState.filteredFoods.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                allExpanded = !allExpanded
+                                cardExpandOverrides = emptyMap()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (allExpanded) Icons.Default.UnfoldLess else Icons.Default.UnfoldMore,
+                                contentDescription = if (allExpanded) "Collapse All" else "Expand All",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (allExpanded) "Collapse All" else "Expand All", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
             )
         },
         floatingActionButton = {
@@ -244,6 +281,11 @@ fun MyFoodsScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(uiState.filteredFoods, key = { it.id }) { food ->
+                        val isExpanded = cardExpandOverrides[food.id] ?: allExpanded
+                        val isCardCollapsed = !isExpanded
+                        val toggleCardExpand: () -> Unit = {
+                            cardExpandOverrides = cardExpandOverrides + (food.id to !isExpanded)
+                        }
                         val isOwner = food.ownerUserId == uiState.currentUserId && food.visibility != "reference"
                         val canLog = isOwner || food.visibility == "reference"
                         val ownerLabel = when {
@@ -261,6 +303,8 @@ fun MyFoodsScreen(
                                 ?: "Member (${prov.sourceOwnerId.take(6)})"
                         }
                         val poolUpdated = importProv != null && poolSource != null && poolSource.version > importProv.importedVersion
+                        val unackedPoolUpdate = importProv != null && poolSource != null &&
+                            poolSource.version > maxOf(importProv.importedVersion, importProv.acknowledgedVersion)
                         val existingImportedForPoolItem = if (!isOwner && food.visibility == "household") {
                             uiState.allFoods.firstOrNull {
                                 it.ownerUserId == uiState.currentUserId &&
@@ -276,9 +320,15 @@ fun MyFoodsScreen(
                             ownerLabel = ownerLabel,
                             importOwnerLabel = importOwnerLabel,
                             isLocalModified = importProv?.localModified == true,
-                            isPoolUpdated = poolUpdated,
+                            isPoolUpdated = unackedPoolUpdate,
+                            hasDeviationAlert = (importProv?.localModified == true) || unackedPoolUpdate,
                             isAlreadyImported = existingImportedForPoolItem != null,
                             isStaple = food.id in uiState.stapleFoodIds,
+                            isCollapsed = isCardCollapsed,
+                            onToggleExpand = toggleCardExpand,
+                            onDeviationAlertClick = if (importOwnerLabel != null && ((importProv?.localModified == true) || unackedPoolUpdate)) {
+                                { pendingDeviationNotice = Triple(food, poolSource, importOwnerLabel) }
+                            } else null,
                             onToggleStaple = { viewModel.toggleStaple(food) },
                             onViewRecipe = { viewingRecipeFood = food },
                             onLog = { loggingFood = food },
@@ -569,6 +619,54 @@ fun MyFoodsScreen(
                 }
             )
         }
+
+        pendingDeviationNotice?.let { (localFood, poolSource, sourceOwnerName) ->
+            val prov = localFood.importProvenance()
+            val localMod = prov?.localModified == true
+            val newerPool = poolSource != null && prov != null && poolSource.version > maxOf(prov.importedVersion, prov.acknowledgedVersion)
+            AlertDialog(
+                onDismissRequest = { pendingDeviationNotice = null },
+                title = { Text("Imported Recipe Changed") },
+                text = {
+                    Text(
+                        when {
+                            localMod && newerPool -> "You modified \"${localFood.name}\" locally and $sourceOwnerName updated it in Family Pool. Keep yours and hide \"!\", or sync the pool version?"
+                            newerPool -> "$sourceOwnerName updated \"${localFood.name}\" in Family Pool. Sync the update or dismiss \"!\" if you want to keep your current copy?"
+                            else -> "You customized \"${localFood.name}\" after importing from $sourceOwnerName. Dismiss \"!\" to keep your changes without the badge."
+                        }
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewModel.dismissImportDeviation(localFood.id, poolSource?.version)
+                            pendingDeviationNotice = null
+                        }
+                    ) {
+                        Text("Dismiss !")
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        if (newerPool && poolSource != null) {
+                            TextButton(
+                                onClick = {
+                                    pendingDeviationNotice = null
+                                    if (localMod) {
+                                        pendingOverwriteImport = Triple(localFood, poolSource, sourceOwnerName)
+                                    } else {
+                                        viewModel.overwriteImportedFromPool(localFood.id, poolSource)
+                                    }
+                                }
+                            ) { Text("Sync Update") }
+                        }
+                        TextButton(onClick = { pendingDeviationNotice = null }) {
+                            Text("Cancel")
+                        }
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -582,8 +680,12 @@ fun FoodItemCard(
     importOwnerLabel: String? = null,
     isLocalModified: Boolean = false,
     isPoolUpdated: Boolean = false,
+    hasDeviationAlert: Boolean = false,
     isAlreadyImported: Boolean = false,
     isStaple: Boolean,
+    isCollapsed: Boolean = false,
+    onToggleExpand: (() -> Unit)? = null,
+    onDeviationAlertClick: (() -> Unit)? = null,
     onToggleStaple: () -> Unit,
     onViewRecipe: () -> Unit,
     onLog: () -> Unit,
@@ -593,6 +695,81 @@ fun FoodItemCard(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit
 ) {
+    if (isCollapsed && onToggleExpand != null) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleExpand),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = food.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (hasDeviationAlert && onDeviationAlertClick != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = NutriColors.amberContainer(),
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clickable(onClick = onDeviationAlertClick)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "!",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NutriColors.amberColor()
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "${food.per100.kcal.toInt()} kcal",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (canLog) {
+                    IconButton(onClick = onLog) {
+                        Icon(
+                            Icons.Default.AddCircleOutline,
+                            contentDescription = "Log to Today",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    IconButton(onClick = onDuplicate) {
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = "Import to My Foods",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.Default.ExpandMore,
+                    contentDescription = "Expand Food Details",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        return
+    }
+
     val hasRecipe = food.recipe?.isNotEmpty() == true
     val pieceG = food.pieceGrams()
     Card(
@@ -605,7 +782,9 @@ fun FoodItemCard(
         ) {
             // Row 1: Full-width Food Name + Staple Star + Log (+) when allowed
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (onToggleExpand != null) Modifier.clickable(onClick = onToggleExpand) else Modifier),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -615,8 +794,8 @@ fun FoodItemCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                if (canLog) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (canLog) {
                         IconButton(onClick = onToggleStaple) {
                             Icon(
                                 imageVector = if (isStaple) Icons.Default.Star else Icons.Default.StarBorder,
@@ -631,6 +810,14 @@ fun FoodItemCard(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
+                    }
+                    if (onToggleExpand != null) {
+                        Icon(
+                            imageVector = Icons.Default.ExpandLess,
+                            contentDescription = "Collapse Food Details",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -685,7 +872,10 @@ fun FoodItemCard(
                     }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (deviated) NutriColors.amberContainer() else MaterialTheme.colorScheme.primaryContainer
+                        color = if (deviated) NutriColors.amberContainer() else MaterialTheme.colorScheme.primaryContainer,
+                        modifier = if (deviated && onDeviationAlertClick != null) {
+                            Modifier.clickable(onClick = onDeviationAlertClick)
+                        } else Modifier
                     ) {
                         Text(
                             text = "From $importOwnerLabel$statusSuffix",

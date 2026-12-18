@@ -35,6 +35,8 @@ data class TodayUiState(
     val weightKg: Double? = null,
     val weightUnit: String = "kg", // "kg" | "lbs"
     val stapleFoods: List<FoodItem> = emptyList(),
+    val loggableFoods: List<FoodItem> = emptyList(),
+    val currentUserId: String = "local-user",
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -87,19 +89,30 @@ class TodayViewModel(
 
     fun refreshStaples() {
         viewModelScope.launch {
-            val staples = loadStaplesForUser(currentUserId)
-            _uiState.value = _uiState.value.copy(stapleFoods = staples)
+            val userId = currentUserId
+            val loggable = loadLoggableFoodsForUser(userId)
+            val staples = filterStaples(userId, loggable)
+            _uiState.value = _uiState.value.copy(
+                stapleFoods = staples,
+                loggableFoods = loggable,
+                currentUserId = userId
+            )
         }
     }
 
-    private suspend fun loadStaplesForUser(userId: String): List<FoodItem> {
-        val foodRepo = foodRepository ?: return emptyList()
+    private suspend fun loadLoggableFoodsForUser(userId: String): List<FoodItem> {
+        val foodRepo = foodRepository ?: return ReferenceFoods.catalog
+        val hid = keystoreManager?.getActiveHouseholdId()
+        val owned = foodRepo.getAvailableFoods(userId, hid)
+            .filter { it.ownerUserId == userId }
+        return (owned + ReferenceFoods.catalog).distinctBy { it.id }
+    }
+
+    private fun filterStaples(userId: String, loggable: List<FoodItem>): List<FoodItem> {
         val km = keystoreManager ?: return emptyList()
         val stapleIds = km.getStapleFoodIds(userId)
         if (stapleIds.isEmpty()) return emptyList()
-        val available = foodRepo.getAvailableFoods(userId, km.getActiveHouseholdId())
-            .filter { it.ownerUserId == userId } + ReferenceFoods.catalog
-        return available.filter { it.id in stapleIds }.distinctBy { it.id }.sortedBy { it.name }
+        return loggable.filter { it.id in stapleIds }.sortedBy { it.name }
     }
 
     fun selectDay(dayKey: String) {
@@ -145,7 +158,8 @@ class TodayViewModel(
                     val phase = diaryRepository.getCurrentPhaseTarget(activeUserId, dayKey)
                     val weights = weightRepository.getWeights(activeUserId)
                     val weightEntry = weights.find { it.dayKey == dayKey }
-                    val staples = loadStaplesForUser(activeUserId)
+                    val loggable = loadLoggableFoodsForUser(activeUserId)
+                    val staples = filterStaples(activeUserId, loggable)
                     val unit = keystoreManager?.getWeightUnit() ?: _uiState.value.weightUnit
 
                     _uiState.value = _uiState.value.copy(
@@ -157,6 +171,8 @@ class TodayViewModel(
                         weightKg = weightEntry?.weightKg,
                         weightUnit = unit,
                         stapleFoods = staples,
+                        loggableFoods = loggable,
+                        currentUserId = activeUserId,
                         isLoading = false
                     )
                 }
@@ -174,6 +190,26 @@ class TodayViewModel(
                 foodSnapshot = snapshot,
                 source = "library"
             )
+        }
+    }
+
+    fun logMultipleFoodItems(items: List<Pair<FoodItem, Double>>, meal: String) {
+        val repo = foodRepository ?: return
+        val dayKey = _uiState.value.selectedDayKey
+        val userId = currentUserId
+        viewModelScope.launch {
+            items.forEach { (food, grams) ->
+                if (grams > 0.0) {
+                    val snapshot = repo.snapshotFromFood(food, grams)
+                    diaryRepository.logEntry(
+                        userId = userId,
+                        dayKey = dayKey,
+                        meal = meal,
+                        foodSnapshot = snapshot,
+                        source = "library"
+                    )
+                }
+            }
         }
     }
 

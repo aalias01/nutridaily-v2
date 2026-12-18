@@ -16,7 +16,8 @@ data class FoodImportProvenance(
     val sourceFoodId: String,
     val sourceOwnerId: String,
     val importedVersion: Int,
-    val localModified: Boolean
+    val localModified: Boolean,
+    val acknowledgedVersion: Int = 0
 )
 
 data class FoodItem(
@@ -45,12 +46,15 @@ data class FoodItem(
             ?.takeIf { it.isNotBlank() } ?: return null
         val srcVer = aliases.firstOrNull { it.startsWith(PREFIX_SRC_VER) }?.removePrefix(PREFIX_SRC_VER)
             ?.toIntOrNull() ?: 1
+        val ackVer = aliases.firstOrNull { it.startsWith(PREFIX_ACK_VER) }?.removePrefix(PREFIX_ACK_VER)
+            ?.toIntOrNull() ?: 0
         val modified = aliases.any { it == FLAG_LOCAL_MODIFIED }
         return FoodImportProvenance(
             sourceFoodId = srcId,
             sourceOwnerId = srcOwner,
             importedVersion = srcVer,
-            localModified = modified
+            localModified = modified,
+            acknowledgedVersion = ackVer
         )
     }
 
@@ -58,6 +62,7 @@ data class FoodItem(
         const val PREFIX_SRC_ID = "__src_id:"
         const val PREFIX_SRC_OWNER = "__src_owner:"
         const val PREFIX_SRC_VER = "__src_ver:"
+        const val PREFIX_ACK_VER = "__ack_ver:"
         const val FLAG_LOCAL_MODIFIED = "__local_modified"
 
         fun buildImportAliases(
@@ -65,12 +70,14 @@ data class FoodItem(
             sourceFoodId: String,
             sourceOwnerId: String,
             sourceVersion: Int,
-            localModified: Boolean
+            localModified: Boolean,
+            acknowledgedVersion: Int = 0
         ): List<String> {
             val cleaned = existingAliases.filterNot {
                 it.startsWith(PREFIX_SRC_ID) ||
                     it.startsWith(PREFIX_SRC_OWNER) ||
                     it.startsWith(PREFIX_SRC_VER) ||
+                    it.startsWith(PREFIX_ACK_VER) ||
                     it == FLAG_LOCAL_MODIFIED
             }
             return buildList {
@@ -78,6 +85,7 @@ data class FoodItem(
                 add("$PREFIX_SRC_ID$sourceFoodId")
                 add("$PREFIX_SRC_OWNER$sourceOwnerId")
                 add("$PREFIX_SRC_VER$sourceVersion")
+                if (acknowledgedVersion > 0) add("$PREFIX_ACK_VER$acknowledgedVersion")
                 if (localModified) add(FLAG_LOCAL_MODIFIED)
             }
         }
@@ -154,7 +162,8 @@ class FoodRepository(
                 sourceFoodId = prov.sourceFoodId,
                 sourceOwnerId = prov.sourceOwnerId,
                 sourceVersion = prov.importedVersion,
-                localModified = true
+                localModified = true,
+                acknowledgedVersion = prov.acknowledgedVersion
             )
         } else {
             currentModel.aliases
@@ -247,7 +256,8 @@ class FoodRepository(
             sourceFoodId = sourceFood.id,
             sourceOwnerId = sourceFood.ownerUserId,
             sourceVersion = sourceFood.version,
-            localModified = false
+            localModified = false,
+            acknowledgedVersion = sourceFood.version
         )
         val updated = existing.copy(
             name = sourceFood.name,
@@ -259,6 +269,38 @@ class FoodRepository(
             updatedAt = TimeUtil.nowUtcIso(),
             synced = false,
             recipeJson = sourceFood.recipe?.takeIf { it.isNotEmpty() }?.let { json.encodeToString(it) }
+        )
+        db.foodDao().upsertFood(updated)
+        Result.success(entityToModel(updated))
+    }
+
+    suspend fun dismissImportDeviation(
+        foodId: String,
+        actingUserId: String,
+        acknowledgedPoolVersion: Int?
+    ): Result<FoodItem> = withContext(Dispatchers.IO) {
+        val existing = db.foodDao().getFoodById(foodId)
+            ?: return@withContext Result.failure(IllegalArgumentException("Food not found"))
+        if (existing.ownerUserId != actingUserId) {
+            return@withContext Result.failure(SecurityException("Only the owner can update this food"))
+        }
+        val currentModel = entityToModel(existing)
+        val prov = currentModel.importProvenance()
+            ?: return@withContext Result.success(currentModel)
+        val nextAckVer = maxOf(prov.acknowledgedVersion, acknowledgedPoolVersion ?: prov.importedVersion)
+        val nextAliases = FoodItem.buildImportAliases(
+            existingAliases = currentModel.aliases,
+            sourceFoodId = prov.sourceFoodId,
+            sourceOwnerId = prov.sourceOwnerId,
+            sourceVersion = prov.importedVersion,
+            localModified = false,
+            acknowledgedVersion = nextAckVer
+        )
+        val updated = existing.copy(
+            aliasesJson = json.encodeToString(nextAliases),
+            version = existing.version + 1,
+            updatedAt = TimeUtil.nowUtcIso(),
+            synced = false
         )
         db.foodDao().upsertFood(updated)
         Result.success(entityToModel(updated))

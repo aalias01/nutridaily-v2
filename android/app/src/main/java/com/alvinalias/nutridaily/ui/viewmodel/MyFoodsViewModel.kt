@@ -241,6 +241,19 @@ class MyFoodsViewModel(
         }
     }
 
+    fun dismissImportDeviation(foodId: String, acknowledgedPoolVersion: Int?) {
+        viewModelScope.launch {
+            val res = foodRepository.dismissImportDeviation(foodId, currentUserId, acknowledgedPoolVersion)
+            if (res.isFailure) {
+                _uiState.value = _uiState.value.copy(errorMessage = res.exceptionOrNull()?.message)
+            } else {
+                loadFoodsSync()
+                _uiState.value = _uiState.value.copy(statusNotice = "Cleared update notice")
+                onFoodsMutated()
+            }
+        }
+    }
+
     fun deleteFood(foodId: String) {
         viewModelScope.launch {
             foodRepository.deleteFood(foodId, currentUserId)

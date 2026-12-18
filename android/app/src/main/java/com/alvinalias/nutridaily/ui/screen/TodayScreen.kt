@@ -97,11 +97,13 @@ fun TodayScreen(
     viewModel: TodayViewModel,
     onNavigateToLogger: () -> Unit,
     onNavigateToMyFoods: () -> Unit = {},
-    onAddToMeal: (String) -> Unit = { _ -> onNavigateToMyFoods() }
+    onAddToMeal: (String) -> Unit = { _ -> onNavigateToMyFoods() },
+    onSendToAiForMeal: (meal: String, query: String) -> Unit = { _, _ -> onNavigateToLogger() }
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var showWeightDialog by remember { mutableStateOf(false) }
     var loggingStapleFood by remember { mutableStateOf<FoodItem?>(null) }
+    var quickAddMeal by remember { mutableStateOf<String?>(null) }
     var showDayStatusDialog by remember { mutableStateOf(false) }
     var showPhaseTargetDialog by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<DiaryEntry?>(null) }
@@ -242,7 +244,7 @@ fun TodayScreen(
                                 MealSectionCard(
                                     mealName = meal.capitalizeFirstLetter(),
                                     entries = mealEntries,
-                                    onAddFood = { onAddToMeal(meal) },
+                                    onAddFood = { quickAddMeal = meal },
                                     onEditEntry = { editingEntry = it },
                                     onDeleteEntry = { entry ->
                                         viewModel.deleteEntry(entry)
@@ -305,6 +307,29 @@ fun TodayScreen(
                 onConfirm = { grams, meal ->
                     viewModel.logFoodItem(staple, grams, meal)
                     loggingStapleFood = null
+                }
+            )
+        }
+
+        quickAddMeal?.let { meal ->
+            QuickMealAddDialog(
+                meal = meal,
+                loggableFoods = uiState.loggableFoods,
+                currentUserId = uiState.currentUserId,
+                onDismiss = { quickAddMeal = null },
+                onBrowseMyFoods = {
+                    val target = meal
+                    quickAddMeal = null
+                    onAddToMeal(target)
+                },
+                onLogItems = { items ->
+                    viewModel.logMultipleFoodItems(items, meal)
+                    quickAddMeal = null
+                },
+                onSendToAi = { query ->
+                    val target = meal
+                    quickAddMeal = null
+                    onSendToAiForMeal(target, query)
                 }
             )
         }

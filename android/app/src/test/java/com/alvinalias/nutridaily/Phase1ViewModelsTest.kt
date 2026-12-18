@@ -610,6 +610,19 @@ class Phase1ViewModelsTest {
             .first { it.id == importedOwn[0].id }
         assertTrue(afterLocalEdit.importProvenance()!!.localModified)
 
+        // Dismissing the '!' badge clears localModified and records acknowledged pool version while preserving local edits
+        poolVm.dismissImportDeviation(importedOwn[0].id, 1)
+        val dismissDeadline = System.currentTimeMillis() + 2000
+        while ((syncTriggeredCount < 2 || foodRepo.getAvailableFoods("user-A", "household-1").first { it.id == importedOwn[0].id }.importProvenance()!!.localModified) &&
+            System.currentTimeMillis() < dismissDeadline
+        ) {
+            kotlinx.coroutines.delay(20)
+        }
+        val afterDismiss = foodRepo.getAvailableFoods("user-A", "household-1").first { it.id == importedOwn[0].id }
+        assertFalse(afterDismiss.importProvenance()!!.localModified)
+        assertEquals(1, afterDismiss.importProvenance()!!.acknowledgedVersion)
+        assertEquals(155.0, afterDismiss.per100.kcal, 0.01)
+
         // Owner updates Family Pool item (version bumps to 2), then user-A overwrites from pool cleanly
         val updatedPool = foodRepo.updateFood(
             foodId = spouseFood.id,
@@ -621,11 +634,11 @@ class Phase1ViewModelsTest {
             householdId = "household-1"
         ).getOrThrow()
         assertEquals(2, updatedPool.version)
-        assertTrue(updatedPool.version > afterLocalEdit.importProvenance()!!.importedVersion)
+        assertTrue(updatedPool.version > afterDismiss.importProvenance()!!.acknowledgedVersion)
 
         poolVm.overwriteImportedFromPool(importedOwn[0].id, updatedPool)
         val overwriteDeadline = System.currentTimeMillis() + 2000
-        while ((syncTriggeredCount < 2 || foodRepo.getAvailableFoods("user-A", "household-1").first { it.id == importedOwn[0].id }.importProvenance()!!.localModified) &&
+        while ((syncTriggeredCount < 3 || foodRepo.getAvailableFoods("user-A", "household-1").first { it.id == importedOwn[0].id }.importProvenance()!!.importedVersion < 2) &&
             System.currentTimeMillis() < overwriteDeadline
         ) {
             kotlinx.coroutines.delay(20)
@@ -633,12 +646,13 @@ class Phase1ViewModelsTest {
         val overwritten = foodRepo.getAvailableFoods("user-A", "household-1").first { it.id == importedOwn[0].id }
         assertEquals(165.0, overwritten.per100.kcal, 0.01)
         assertEquals(2, overwritten.importProvenance()!!.importedVersion)
+        assertEquals(2, overwritten.importProvenance()!!.acknowledgedVersion)
         assertFalse(overwritten.importProvenance()!!.localModified)
 
         // Second duplicate appends "(Copy)" since user-A already owns "Spouse Curry"
         poolVm.duplicateFood(spouseFood)
         val secondCopyDeadline = System.currentTimeMillis() + 2000
-        while (syncTriggeredCount < 3 && System.currentTimeMillis() < secondCopyDeadline) {
+        while (syncTriggeredCount < 4 && System.currentTimeMillis() < secondCopyDeadline) {
             kotlinx.coroutines.delay(20)
         }
         val secondCopy = foodRepo.getAvailableFoods("user-A", "household-1")
@@ -648,10 +662,10 @@ class Phase1ViewModelsTest {
         // Toggling own food to Family Pool emits notice and triggers sync
         poolVm.toggleVisibility(importedOwn[0])
         val toggleDeadline = System.currentTimeMillis() + 2000
-        while (syncTriggeredCount < 4 && System.currentTimeMillis() < toggleDeadline) {
+        while (syncTriggeredCount < 5 && System.currentTimeMillis() < toggleDeadline) {
             kotlinx.coroutines.delay(20)
         }
-        assertEquals(4, syncTriggeredCount)
+        assertEquals(5, syncTriggeredCount)
         assertTrue(poolVm.uiState.value.statusNotice?.contains("Family Pool") == true)
 
         // Sharing when no household exists sets errorMessage, then dismissError / loadFoodsSync clears it
