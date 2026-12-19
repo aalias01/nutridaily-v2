@@ -448,20 +448,12 @@ class Phase1ViewModelsTest {
         assertEquals(480.0, draft?.kcal ?: 0.0, 0.01)
 
         // Verify universal conversational Web prompt covers all scenarios + cooked weight inclusion, & Save-Only (no Today log)
-        viewModel.prepareAddFoodMode()
         viewModel.setPromptText("500g chicken, 2 tbsp olive oil")
-        viewModel.setCookedWeightGrams("720")
         val universalPrompt = viewModel.buildWebFallbackPrompt()
-        assertTrue(universalPrompt.contains("Finished cooked weight: 720.0g"))
+        assertTrue(universalPrompt.contains("500g chicken"))
         assertTrue(universalPrompt.contains("library_recipe"))
         assertTrue(universalPrompt.contains("\"mode\":\"once\""))
         assertTrue(universalPrompt.contains("3 short clarifying questions"))
-
-        viewModel.setInputIntent("restaurant")
-        val restaurantPrompt = viewModel.buildWebFallbackPrompt()
-        assertTrue(restaurantPrompt.contains("3 short clarifying questions"))
-        assertTrue(restaurantPrompt.contains("library_recipe"))
-        assertTrue(restaurantPrompt.contains("\"mode\":\"once\""))
 
         viewModel.parsePastedJsonDraft(
             """{"mode":"library_recipe","name":"Home Chicken Curry","per100":{"kcal":180.0,"proteinG":18.0,"carbsG":4.0,"fatG":10.0},"pieceGrams":150.0,"recipe":{"ingredients":["500g chicken thighs","2 tbsp oil"],"steps":"Simmer 20 min","cookedWeightG":720.0,"notes":"Medium spice"}}"""

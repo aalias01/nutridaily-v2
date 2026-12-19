@@ -41,6 +41,7 @@ data class GeminiLoggerUiState(
     val isSaving: Boolean = false,
     val draft: GeminiDraft? = null,
     val portionGrams: Double = 100.0,
+    val portionMultiplier: Double = 1.0,
     val selectedMeal: String = TimeUtil.defaultMealForHour(),
     val hasHousehold: Boolean = false,
     val duplicateCandidate: FoodItem? = null,
@@ -109,6 +110,10 @@ class GeminiLoggerViewModel(
 
     fun setPortionGrams(grams: Double) {
         _uiState.value = _uiState.value.copy(portionGrams = grams.coerceAtLeast(1.0))
+    }
+
+    fun setPortionMultiplier(multiplier: Double) {
+        _uiState.value = _uiState.value.copy(portionMultiplier = multiplier.coerceAtLeast(0.01))
     }
 
     fun setSelectedMeal(meal: String) {
@@ -190,13 +195,12 @@ class GeminiLoggerViewModel(
         when (val result = GeminiDraftValidator.validateDraftJson(trimmed)) {
             is ValidationResult.Valid -> {
                 val d = result.draft
-                val initMeal = d.meal?.lowercase()?.takeIf { it in listOf("breakfast", "lunch", "dinner", "snack") } ?: _uiState.value.selectedMeal
-                val initPortion = d.portionGrams?.takeIf { it > 0.0 } ?: d.pieceGrams?.takeIf { it > 0.0 } ?: _uiState.value.portionGrams
+                val initPortion = d.pieceGrams?.takeIf { it > 0.0 } ?: 100.0
                 _uiState.value = _uiState.value.copy(
                     errorMessage = null,
                     draft = d,
-                    selectedMeal = initMeal,
-                    portionGrams = initPortion
+                    portionGrams = initPortion,
+                    portionMultiplier = 1.0
                 )
             }
             is ValidationResult.Invalid -> {
@@ -294,15 +298,16 @@ class GeminiLoggerViewModel(
                         servingUnit = if (isLibrarySaved) "g" else "portion"
                     )
                 } else {
+                    val mult = _uiState.value.portionMultiplier
                     FoodSnapshot(
                         name = draft.name ?: "AI Meal",
-                        kcal = draft.kcal ?: 0.0,
-                        proteinG = draft.proteinG,
-                        carbsG = draft.carbsG,
-                        fatG = draft.fatG,
-                        fiberG = draft.fiberG,
-                        sodiumMg = draft.sodiumMg,
-                        potassiumMg = draft.potassiumMg,
+                        kcal = (draft.kcal ?: 0.0) * mult,
+                        proteinG = draft.proteinG?.times(mult),
+                        carbsG = draft.carbsG?.times(mult),
+                        fatG = draft.fatG?.times(mult),
+                        fiberG = draft.fiberG?.times(mult),
+                        sodiumMg = draft.sodiumMg?.times(mult),
+                        potassiumMg = draft.potassiumMg?.times(mult),
                         grams = grams,
                         servingUnit = "portion"
                     )

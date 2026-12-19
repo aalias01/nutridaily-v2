@@ -158,89 +158,17 @@ fun GeminiLoggerSheet(
                 }
             }
 
-            // Input Prompt Box
+            // Minimal 2-Step AI Logger Header & Actions
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = when (uiState.inputIntent) {
-                            "label_recipe" -> "Recipe / Label mode: type notes (optional) & copy prompt"
-                            "restaurant" -> "Restaurant / plate meal: type notes (optional) & copy prompt"
-                            else -> "Universal AI prompt: describe or dictate notes (optional), or leave blank"
-                        },
-                        style = MaterialTheme.typography.titleSmall
+                        text = "1. Copy prompt -> paste into Gemini / ChatGPT (attach photo or notes)\n2. Copy final JSON from AI -> paste below to review & log",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = uiState.inputIntent == "auto",
-                            onClick = { viewModel.setInputIntent("auto") },
-                            label = { Text("Auto") }
-                        )
-                        FilterChip(
-                            selected = uiState.inputIntent == "label_recipe",
-                            onClick = { viewModel.setInputIntent("label_recipe") },
-                            label = { Text("Label / Recipe") }
-                        )
-                        FilterChip(
-                            selected = uiState.inputIntent == "restaurant",
-                            onClick = { viewModel.setInputIntent("restaurant") },
-                            label = { Text("Restaurant") }
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = uiState.promptText,
-                            onValueChange = { viewModel.setPromptText(it) },
-                            placeholder = {
-                                Text(
-                                    when (uiState.inputIntent) {
-                                        "label_recipe" -> "Optional: dish name or ingredients (or attach photo in AI chat)"
-                                        "restaurant" -> "Optional: restaurant meal notes (e.g. shared 50%)"
-                                        else -> "Optional: describe food or leave blank if attaching photo in chat"
-                                    }
-                                )
-                            },
-                            trailingIcon = {
-                                if (uiState.promptText.isNotEmpty()) {
-                                    IconButton(onClick = { viewModel.setPromptText("") }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear prompt")
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            maxLines = 4
-                        )
-                        IconButton(
-                            onClick = {
-                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                }
-                                speechLauncher.launch(intent)
-                            }
-                        ) {
-                            Icon(Icons.Default.Mic, contentDescription = "Voice Dictation")
-                        }
-                    }
-                    if (uiState.inputIntent == "label_recipe") {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = uiState.cookedWeightGrams,
-                            onValueChange = { viewModel.setCookedWeightGrams(it) },
-                            label = { Text("Cooked batch weight in grams (optional, for recipes)") },
-                            placeholder = { Text("e.g. 740") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -258,9 +186,8 @@ fun GeminiLoggerSheet(
                         }
                         OutlinedButton(
                             onClick = {
-                                val clip = clipboardManager.getText()?.text
-                                val sourceText = if (!clip.isNullOrBlank()) clip else uiState.promptText
-                                viewModel.parsePastedJsonDraft(sourceText)
+                                val clip = clipboardManager.getText()?.text ?: ""
+                                viewModel.parsePastedJsonDraft(clip)
                             },
                             modifier = Modifier.weight(1f)
                         ) {
@@ -278,10 +205,12 @@ fun GeminiLoggerSheet(
                     ReviewDraftCard(
                         draft = draft,
                         portionGrams = uiState.portionGrams,
+                        portionMultiplier = uiState.portionMultiplier,
                         selectedMeal = uiState.selectedMeal,
                         isSaving = uiState.isSaving,
                         hasHousehold = uiState.hasHousehold,
                         onPortionChanged = { viewModel.setPortionGrams(it) },
+                        onMultiplierChanged = { viewModel.setPortionMultiplier(it) },
                         onMealChanged = { viewModel.setSelectedMeal(it) },
                         onDraftEdited = { n, k, p, c, f, fb, na, pot, rec, pieceG ->
                             viewModel.updateDraftDetails(n, k, p, c, f, fb, na, pot, rec, pieceG)
@@ -345,10 +274,12 @@ fun GeminiLoggerSheet(
 fun ReviewDraftCard(
     draft: GeminiDraft,
     portionGrams: Double,
+    portionMultiplier: Double = 1.0,
     selectedMeal: String,
     isSaving: Boolean,
     hasHousehold: Boolean,
     onPortionChanged: (Double) -> Unit,
+    onMultiplierChanged: (Double) -> Unit = {},
     onMealChanged: (String) -> Unit,
     onDraftEdited: (
         name: String,
@@ -612,7 +543,8 @@ fun ReviewDraftCard(
                 }
             }
 
-            val scale = if (draft.mode == "library_recipe") portionGrams / 100.0 else 1.0
+            val mult = if (draft.mode == "once") portionMultiplier else 1.0
+            val scale = if (draft.mode == "library_recipe") portionGrams / 100.0 else mult
             val kcal = baseKcal * scale
             val p = baseP?.times(scale)
             val c = baseC?.times(scale)
@@ -626,7 +558,11 @@ fun ReviewDraftCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val basisText = if (draft.mode == "library_recipe") "${formatCleanDecimal(portionGrams)} g portion" else "Total portion"
+                    val basisText = when {
+                        draft.mode == "library_recipe" -> "${formatCleanDecimal(portionGrams)} g portion"
+                        portionMultiplier != 1.0 -> "${formatCleanDecimal(portionMultiplier)}x portion"
+                        else -> "Total portion"
+                    }
                     val pStr = p?.let { formatCleanDecimal(it) } ?: "—"
                     val cStr = c?.let { formatCleanDecimal(it) } ?: "—"
                     val fStr = f?.let { formatCleanDecimal(it) } ?: "—"
@@ -689,6 +625,29 @@ fun ReviewDraftCard(
                                 selected = selectedMeal == meal,
                                 onClick = { onMealChanged(meal) },
                                 label = { Text(meal.capitalizeFirstLetter()) }
+                            )
+                        }
+                    }
+
+                    if (draft.mode == "once") {
+                        var multField by remember(portionMultiplier) { mutableStateOf(formatCleanDecimal(portionMultiplier)) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(text = "Portion Multiplier:", style = MaterialTheme.typography.labelLarge)
+                            OutlinedTextField(
+                                value = multField,
+                                onValueChange = { txt ->
+                                    multField = txt
+                                    txt.toDoubleOrNull()?.takeIf { it > 0.0 }?.let(onMultiplierChanged)
+                                },
+                                label = { Text("Multiplier") },
+                                trailingIcon = { Text("x") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.width(110.dp)
                             )
                         }
                     }
