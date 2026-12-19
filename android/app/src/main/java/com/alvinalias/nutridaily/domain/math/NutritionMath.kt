@@ -192,7 +192,13 @@ object NutritionMath {
         FAT("Fat", "g"),
         FIBER("Fiber", "g"),
         SODIUM("Sodium", "mg"),
-        POTASSIUM("Potassium", "mg")
+        POTASSIUM("Potassium", "mg"),
+        IRON("Iron", "mg"),
+        MAGNESIUM("Magnesium", "mg"),
+        COPPER("Copper", "mg"),
+        ZINC("Zinc", "mg"),
+        VITAMIN_B12("Vitamin B12", "mcg"),
+        VITAMIN_D("Vitamin D", "IU")
     }
 
     data class NutrientContributor(
@@ -210,7 +216,9 @@ object NutritionMath {
         bandPct: Double
     ): HudBandState {
         if (target <= 0.0 || !actual.isFinite()) return HudBandState.OK
-        if (dir == "floor") return HudBandState.OK
+        if (dir == "floor") {
+            return if (actual >= target * 0.90) HudBandState.OK else HudBandState.NEAR
+        }
         if (actual <= target) return HudBandState.OK
         return if (actual <= target * (1.0 + bandPct)) HudBandState.NEAR else HudBandState.OVER
     }
@@ -228,6 +236,12 @@ object NutritionMath {
                 TrackedNutrient.FIBER -> entry.foodSnapshot.fiberG
                 TrackedNutrient.SODIUM -> entry.foodSnapshot.sodiumMg
                 TrackedNutrient.POTASSIUM -> entry.foodSnapshot.potassiumMg
+                TrackedNutrient.IRON -> entry.foodSnapshot.ironMg
+                TrackedNutrient.MAGNESIUM -> entry.foodSnapshot.magnesiumMg
+                TrackedNutrient.COPPER -> entry.foodSnapshot.copperMg
+                TrackedNutrient.ZINC -> entry.foodSnapshot.zincMg
+                TrackedNutrient.VITAMIN_B12 -> entry.foodSnapshot.vitaminB12Mcg
+                TrackedNutrient.VITAMIN_D -> entry.foodSnapshot.vitaminDIu
             }
             if (raw != null && raw > 0.0) entry to raw else null
         }

@@ -16,12 +16,20 @@ data class Per100Draft(
     val fatG: Double? = null,
     val fiberG: Double? = null,
     val sodiumMg: Double? = null,
-    val potassiumMg: Double? = null
+    val potassiumMg: Double? = null,
+    val ironMg: Double? = null,
+    val magnesiumMg: Double? = null,
+    val copperMg: Double? = null,
+    val zincMg: Double? = null,
+    val vitaminB12Mcg: Double? = null,
+    val vitaminDIu: Double? = null
 )
 
 @Serializable
 data class GeminiDraft(
     val mode: String, // "library_recipe" | "once"
+    val foodId: String? = null,
+    val assumedWeight: Boolean? = null,
     val name: String? = null,
     val kcal: Double? = null,
     val proteinG: Double? = null,
@@ -30,6 +38,12 @@ data class GeminiDraft(
     val fiberG: Double? = null,
     val sodiumMg: Double? = null,
     val potassiumMg: Double? = null,
+    val ironMg: Double? = null,
+    val magnesiumMg: Double? = null,
+    val copperMg: Double? = null,
+    val zincMg: Double? = null,
+    val vitaminB12Mcg: Double? = null,
+    val vitaminDIu: Double? = null,
     val per100: Per100Draft? = null,
     val pieceGrams: Double? = null,
     val recipe: FoodRecipe? = null,
@@ -109,6 +123,24 @@ object GeminiDraftValidator {
         }
     }
 
+    fun parseMultiDraftJson(jsonString: String): List<GeminiDraft> {
+        return try {
+            val element = json.parseToJsonElement(jsonString)
+            if (element is kotlinx.serialization.json.JsonArray) {
+                element.mapNotNull { item ->
+                    val str = item.toString()
+                    val res = validateDraftJson(str)
+                    if (res is ValidationResult.Valid) res.draft else null
+                }
+            } else {
+                val res = validateDraftJson(jsonString)
+                if (res is ValidationResult.Valid) listOf(res.draft) else emptyList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     private fun hasInvalidPositiveOptional(elem: kotlinx.serialization.json.JsonElement?): Boolean {
         if (elem == null || elem is kotlinx.serialization.json.JsonNull) return false
         val prim = elem as? kotlinx.serialization.json.JsonPrimitive ?: return true
@@ -118,7 +150,10 @@ object GeminiDraftValidator {
     }
 
     private fun hasNegativeOrNonNumericMacro(obj: JsonObject): Boolean {
-        val keys = listOf("proteinG", "carbsG", "fatG", "fiberG", "sodiumMg", "potassiumMg")
+        val keys = listOf(
+            "proteinG", "carbsG", "fatG", "fiberG", "sodiumMg", "potassiumMg",
+            "ironMg", "magnesiumMg", "copperMg", "zincMg", "vitaminB12Mcg", "vitaminDIu"
+        )
         for (key in keys) {
             val elem = obj[key]?.jsonPrimitive ?: continue
             if (elem.isString) return true

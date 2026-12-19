@@ -13,6 +13,12 @@ data class FoodSnapshot(
     val fiberG: Double? = null,
     val sodiumMg: Double? = null,
     val potassiumMg: Double? = null,
+    val ironMg: Double? = null,
+    val magnesiumMg: Double? = null,
+    val copperMg: Double? = null,
+    val zincMg: Double? = null,
+    val vitaminB12Mcg: Double? = null,
+    val vitaminDIu: Double? = null,
     val servingUnit: String = "g",
     val grams: Double = 100.0,
     val note: String? = null

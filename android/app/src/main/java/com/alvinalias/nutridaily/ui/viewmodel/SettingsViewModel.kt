@@ -38,7 +38,8 @@ data class SettingsUiState(
     val activeTodayTarget: PhaseTargetEntity? = null,
     val upcomingTarget: PhaseTargetEntity? = null,
     val phaseTargetHistory: List<PhaseTargetEntity> = emptyList(),
-    val hasAddEventsToday: Boolean = false
+    val hasAddEventsToday: Boolean = false,
+    val lastSyncText: String? = null
 )
 
 class SettingsViewModel(
@@ -54,11 +55,13 @@ class SettingsViewModel(
     private var syncAutoClearJob: Job? = null
 
     init {
+        val lastTs = keystoreManager.getLastSyncTimestamp()
         _uiState.value = _uiState.value.copy(
             isHealthConnectOptedIn = keystoreManager.isHealthConnectOptedIn(),
             themeMode = keystoreManager.getThemeMode(),
             authState = authRepository.authState.value,
-            activeHouseholdId = keystoreManager.getActiveHouseholdId()
+            activeHouseholdId = keystoreManager.getActiveHouseholdId(),
+            lastSyncText = formatLastSyncText(lastTs)
         )
 
         viewModelScope.launch {
@@ -158,6 +161,25 @@ class SettingsViewModel(
         if (email.isEmpty()) return
         viewModelScope.launch {
             authRepository.sendEmailOtp(email)
+        }
+    }
+
+    fun updateLastSyncTimestamp(tsMs: Long = System.currentTimeMillis()) {
+        keystoreManager.saveLastSyncTimestamp(tsMs)
+        _uiState.value = _uiState.value.copy(lastSyncText = formatLastSyncText(tsMs))
+    }
+
+    private fun formatLastSyncText(tsMs: Long): String? {
+        if (tsMs <= 0L) return null
+        val nowMs = System.currentTimeMillis()
+        val diffSec = (nowMs - tsMs) / 1000
+        return when {
+            diffSec < 60 -> "Last synced: Just now"
+            diffSec < 3600 -> "Last synced: ${diffSec / 60}m ago"
+            else -> {
+                val sdf = java.text.SimpleDateFormat("h:mm a", java.util.Locale.US)
+                "Last synced: Today at ${sdf.format(java.util.Date(tsMs))}"
+            }
         }
     }
 

@@ -27,6 +27,12 @@ class KeystoreManager(
         }
     }
 
+    fun saveLastSyncTimestamp(timestampMs: Long) {
+        prefs.edit().putLong("last_sync_timestamp_ms", timestampMs).apply()
+    }
+
+    fun getLastSyncTimestamp(): Long = prefs.getLong("last_sync_timestamp_ms", 0L)
+
     fun saveSupabaseSessionToken(token: String) {
         prefs.edit().putString(KEY_SUPABASE_SESSION, token).apply()
     }

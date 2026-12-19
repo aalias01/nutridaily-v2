@@ -74,10 +74,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.alvinalias.nutridaily.data.repository.GeminiRepository
 import com.alvinalias.nutridaily.data.repository.FoodItem
 import com.alvinalias.nutridaily.domain.math.NutritionMath
 import com.alvinalias.nutridaily.domain.model.FoodRecipe
@@ -85,6 +89,7 @@ import com.alvinalias.nutridaily.domain.model.Per100
 import com.alvinalias.nutridaily.domain.util.TimeUtil
 import com.alvinalias.nutridaily.ui.theme.NutriColors
 import com.alvinalias.nutridaily.ui.viewmodel.MyFoodsViewModel
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private data class PendingDuplicateCreate(
@@ -109,6 +114,9 @@ fun MyFoodsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val clipboardManager = LocalClipboardManager.current
+    var selectedFoodIds by remember { mutableStateOf(emptySet<String>()) }
     var showAddChoiceDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var addDialogBatchMode by remember { mutableStateOf(false) }
@@ -202,6 +210,45 @@ fun MyFoodsScreen(
                                 contentDescription = "Dismiss error",
                                 tint = MaterialTheme.colorScheme.onErrorContainer
                             )
+                        }
+                    }
+                }
+            }
+
+            if (selectedFoodIds.isNotEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${selectedFoodIds.size} Selected",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Button(
+                                onClick = {
+                                    val selFoods = uiState.allFoods.filter { it.id in selectedFoodIds }
+                                    val batchPrompt = GeminiRepository().buildBatchFoodsUpdatePrompt(selFoods)
+                                    clipboardManager.setText(AnnotatedString(batchPrompt))
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("Batch Update Prompt copied! Paste into Gemini/ChatGPT.")
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Copy Selected Prompt")
+                            }
+                            TextButton(onClick = { selectedFoodIds = emptySet() }) {
+                                Text("Clear")
+                            }
                         }
                     }
                 }
@@ -315,6 +362,10 @@ fun MyFoodsScreen(
                             food = food,
                             isOwner = isOwner,
                             canLog = canLog,
+                            isSelected = food.id in selectedFoodIds,
+                            onToggleSelect = {
+                                selectedFoodIds = if (food.id in selectedFoodIds) selectedFoodIds - food.id else selectedFoodIds + food.id
+                            },
                             ownerLabel = ownerLabel,
                             importOwnerLabel = importOwnerLabel,
                             isLocalModified = importProv?.localModified == true,
@@ -676,6 +727,8 @@ fun FoodItemCard(
     food: FoodItem,
     isOwner: Boolean,
     canLog: Boolean = true,
+    isSelected: Boolean = false,
+    onToggleSelect: (() -> Unit)? = null,
     ownerLabel: String = "You",
     importOwnerLabel: String? = null,
     isLocalModified: Boolean = false,
@@ -788,6 +841,13 @@ fun FoodItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onToggleSelect != null) {
+                    androidx.compose.material3.Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onToggleSelect() },
+                        modifier = Modifier.size(28.dp).padding(end = 4.dp)
+                    )
+                }
                 Text(
                     text = food.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -892,6 +952,21 @@ fun FoodItemCard(
                         Text(
                             text = "★ Staple",
                             style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                if (food.recipe != null && (food.recipe.cookedWeightG == null || food.recipe.notes.contains("assumed", ignoreCase = true))) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = NutriColors.amberContainer()
+                    ) {
+                        Text(
+                            text = "⚠️ Assumed Weight",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NutriColors.amberColor(),
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1147,6 +1222,7 @@ fun FoodEditorDialog(
     initialBatchMode: Boolean = false,
     hasHousehold: Boolean,
     onDismiss: () -> Unit,
+    onShowSnackbar: (String) -> Unit = {},
     onConfirm: (name: String, brand: String?, per100: Per100, visibility: String, units: List<String>, recipe: FoodRecipe?) -> Unit
 ) {
     var name by remember { mutableStateOf(initialFood?.name ?: "") }
@@ -1334,7 +1410,23 @@ fun FoodEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                initialFood?.let { food ->
+                    val clipboardManager = LocalClipboardManager.current
+                    TextButton(
+                        onClick = {
+                            val prompt = GeminiRepository().buildFoodUpdatePrompt(food)
+                            clipboardManager.setText(AnnotatedString(prompt))
+                            onShowSnackbar("Update Prompt copied! Paste into Gemini/ChatGPT to update this food.")
+                        }
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Copy Prompt")
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
         }
     )
 }

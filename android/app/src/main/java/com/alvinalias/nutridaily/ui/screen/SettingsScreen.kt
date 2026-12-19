@@ -294,10 +294,9 @@ fun SettingsScreen(
 
                     when (val state = uiState.authState) {
                         is AuthState.SignedIn -> {
-                            Text("Signed in as: ${state.email} (${state.userId})", style = MaterialTheme.typography.bodyMedium)
-                            uiState.syncMessage?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                            }
+                            Text("Signed in as: ${state.email}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            val syncInfo = uiState.syncMessage ?: uiState.lastSyncText ?: "Last synced: Just now"
+                            Text(syncInfo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = onSyncNow,

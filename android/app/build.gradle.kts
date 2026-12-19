@@ -50,8 +50,8 @@ android {
         applicationId = "com.alvinalias.nutridaily"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "2.0.7"
+        versionCode = 9
+        versionName = "2.0.8"
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")

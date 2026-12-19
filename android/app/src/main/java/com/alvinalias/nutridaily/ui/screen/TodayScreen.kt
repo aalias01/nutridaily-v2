@@ -944,6 +944,83 @@ fun MicronutrientRatioCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+
+                    val ironActual = if (entries.any { it.foodSnapshot.ironMg != null }) entries.mapNotNull { it.foodSnapshot.ironMg }.sum() else null
+                    val magActual = if (entries.any { it.foodSnapshot.magnesiumMg != null }) entries.mapNotNull { it.foodSnapshot.magnesiumMg }.sum() else null
+                    val copperActual = if (entries.any { it.foodSnapshot.copperMg != null }) entries.mapNotNull { it.foodSnapshot.copperMg }.sum() else null
+                    val zincActual = if (entries.any { it.foodSnapshot.zincMg != null }) entries.mapNotNull { it.foodSnapshot.zincMg }.sum() else null
+                    val b12Actual = if (entries.any { it.foodSnapshot.vitaminB12Mcg != null }) entries.mapNotNull { it.foodSnapshot.vitaminB12Mcg }.sum() else null
+                    val dActual = if (entries.any { it.foodSnapshot.vitaminDIu != null }) entries.mapNotNull { it.foodSnapshot.vitaminDIu }.sum() else null
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MacroProgressCell(
+                            nutrient = NutritionMath.TrackedNutrient.IRON,
+                            actual = ironActual,
+                            target = 18.0,
+                            dir = "floor",
+                            bandPct = 0.10,
+                            barColor = NutriColors.okColor(),
+                            onClick = { onInspectNutrient(NutritionMath.TrackedNutrient.IRON) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MacroProgressCell(
+                            nutrient = NutritionMath.TrackedNutrient.MAGNESIUM,
+                            actual = magActual,
+                            target = 320.0,
+                            dir = "floor",
+                            bandPct = 0.10,
+                            barColor = NutriColors.okColor(),
+                            onClick = { onInspectNutrient(NutritionMath.TrackedNutrient.MAGNESIUM) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MacroProgressCell(
+                            nutrient = NutritionMath.TrackedNutrient.COPPER,
+                            actual = copperActual,
+                            target = 0.9,
+                            dir = "floor",
+                            bandPct = 0.10,
+                            barColor = NutriColors.okColor(),
+                            onClick = { onInspectNutrient(NutritionMath.TrackedNutrient.COPPER) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MacroProgressCell(
+                            nutrient = NutritionMath.TrackedNutrient.ZINC,
+                            actual = zincActual,
+                            target = 8.0,
+                            dir = "floor",
+                            bandPct = 0.10,
+                            barColor = NutriColors.okColor(),
+                            onClick = { onInspectNutrient(NutritionMath.TrackedNutrient.ZINC) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MacroProgressCell(
+                            nutrient = NutritionMath.TrackedNutrient.VITAMIN_B12,
+                            actual = b12Actual,
+                            target = 2.4,
+                            dir = "floor",
+                            bandPct = 0.10,
+                            barColor = NutriColors.okColor(),
+                            onClick = { onInspectNutrient(NutritionMath.TrackedNutrient.VITAMIN_B12) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MacroProgressCell(
+                            nutrient = NutritionMath.TrackedNutrient.VITAMIN_D,
+                            actual = dActual,
+                            target = 600.0,
+                            dir = "floor",
+                            bandPct = 0.10,
+                            barColor = NutriColors.okColor(),
+                            onClick = { onInspectNutrient(NutritionMath.TrackedNutrient.VITAMIN_D) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -999,7 +1076,7 @@ fun MealSectionCard(
     onEditEntry: (DiaryEntry) -> Unit,
     onDeleteEntry: (DiaryEntry) -> Unit
 ) {
-    var isExpanded by remember(mealName) { mutableStateOf(true) }
+    var isExpanded by remember(mealName) { mutableStateOf(false) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
