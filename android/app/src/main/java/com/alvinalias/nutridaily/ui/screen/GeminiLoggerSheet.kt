@@ -608,46 +608,6 @@ fun ReviewDraftCard(
                     )
                 }
             }
-
-            if (draft.mode == "library_recipe") {
-                var gramsField by remember(portionGrams) { mutableStateOf(portionGrams.toInt().toString()) }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(text = "Log Portion (if logging today): ${portionGrams.toInt()} g", style = MaterialTheme.typography.labelLarge)
-                        OutlinedTextField(
-                            value = gramsField,
-                            onValueChange = { txt ->
-                                gramsField = txt
-                                txt.toDoubleOrNull()?.takeIf { it > 0.0 }?.let(onPortionChanged)
-                            },
-                            label = { Text("Grams") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.width(100.dp)
-                        )
-                    }
-                    draft.pieceGrams?.takeIf { it > 0.0 }?.let { pg ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(1, 2, 3).forEach { count ->
-                                val targetGrams = count * pg
-                                FilterChip(
-                                    selected = kotlin.math.abs(portionGrams - targetGrams) < 0.5,
-                                    onClick = { onPortionChanged(targetGrams) },
-                                    label = { Text("${count}x (${targetGrams.toInt()}g)") }
-                                )
-                            }
-                        }
-                    }
-                    Slider(
-                        value = portionGrams.toFloat().coerceIn(10f, 500f),
-                        onValueChange = { onPortionChanged(it.toDouble()) },
-                        valueRange = 10f..500f
-                    )
-                }
             }
 
             val baseKcal = draft.per100?.kcal ?: draft.kcal ?: 0.0
@@ -751,14 +711,14 @@ fun ReviewDraftCard(
                             }
                         }
 
-                        var gramsField by remember(portionGrams) { mutableStateOf(portionGrams.toInt().toString()) }
+                        var gramsField by remember(portionGrams) { mutableStateOf(formatCleanDecimal(portionGrams)) }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = "Log Portion: ${portionGrams.toInt()} g", style = MaterialTheme.typography.labelLarge)
+                                Text(text = "Portion to Log: ${formatCleanDecimal(portionGrams)} g", style = MaterialTheme.typography.labelLarge)
                                 OutlinedTextField(
                                     value = gramsField,
                                     onValueChange = { txt ->
@@ -768,7 +728,7 @@ fun ReviewDraftCard(
                                     label = { Text("Grams") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
-                                    modifier = Modifier.width(100.dp)
+                                    modifier = Modifier.width(110.dp)
                                 )
                             }
                             draft.pieceGrams?.takeIf { it > 0.0 }?.let { pg ->
@@ -777,17 +737,15 @@ fun ReviewDraftCard(
                                         val targetGrams = count * pg
                                         FilterChip(
                                             selected = kotlin.math.abs(portionGrams - targetGrams) < 0.5,
-                                            onClick = { onPortionChanged(targetGrams) },
-                                            label = { Text("${count}x (${targetGrams.toInt()}g)") }
+                                            onClick = {
+                                                onPortionChanged(targetGrams)
+                                                gramsField = formatCleanDecimal(targetGrams)
+                                            },
+                                            label = { Text("${count}x (${formatCleanDecimal(targetGrams)}g)") }
                                         )
                                     }
                                 }
                             }
-                            Slider(
-                                value = portionGrams.toFloat().coerceIn(10f, 500f),
-                                onValueChange = { onPortionChanged(it.toDouble()) },
-                                valueRange = 10f..500f
-                            )
                         }
                     }
                 }
@@ -832,7 +790,6 @@ fun ReviewDraftCard(
             }
         }
     }
-}
 
 private fun String.capitalizeFirstLetter(): String {
     return this.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
