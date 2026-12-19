@@ -189,9 +189,14 @@ class GeminiLoggerViewModel(
         }
         when (val result = GeminiDraftValidator.validateDraftJson(trimmed)) {
             is ValidationResult.Valid -> {
+                val d = result.draft
+                val initMeal = d.meal?.lowercase()?.takeIf { it in listOf("breakfast", "lunch", "dinner", "snack") } ?: _uiState.value.selectedMeal
+                val initPortion = d.portionGrams?.takeIf { it > 0.0 } ?: d.pieceGrams?.takeIf { it > 0.0 } ?: _uiState.value.portionGrams
                 _uiState.value = _uiState.value.copy(
                     errorMessage = null,
-                    draft = result.draft
+                    draft = d,
+                    selectedMeal = initMeal,
+                    portionGrams = initPortion
                 )
             }
             is ValidationResult.Invalid -> {

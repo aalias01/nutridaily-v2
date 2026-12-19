@@ -443,23 +443,6 @@ fun ReviewDraftCard(
                 }
             }
 
-            Surface(
-                color = if (draft.mode == "library_recipe") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(
-                    text = if (draft.mode == "library_recipe") {
-                        "Common / Reusable Food (saves per 100g to My Foods)"
-                    } else {
-                        "One-Time Meal (logs to Today only — skips My Foods)"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (draft.mode == "library_recipe") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
-
             if (editingFields) {
                 val basisLabel = if (draft.mode == "library_recipe") "per 100g" else "portion"
                 OutlinedTextField(
@@ -666,51 +649,51 @@ fun ReviewDraftCard(
                 }
             }
 
-            if (draft.mode == "library_recipe") {
-                var saveToMyFoods by remember(draft) { mutableStateOf(true) }
-                var shareToHousehold by remember(draft) { mutableStateOf(false) }
-                var logToDiary by remember(draft) { mutableStateOf(false) }
+            var saveToMyFoods by remember(draft) { mutableStateOf(draft.mode == "library_recipe") }
+            var shareToHousehold by remember(draft) { mutableStateOf(false) }
+            var logToDiary by remember(draft) { mutableStateOf(draft.mode == "once" || !saveToMyFoods) }
 
-                Text(text = "Options:", style = MaterialTheme.typography.labelMedium)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+            Text(text = "Options:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FilterChip(
+                    selected = saveToMyFoods,
+                    onClick = { saveToMyFoods = !saveToMyFoods },
+                    label = { Text("Save to My Foods") }
+                )
+                if (hasHousehold) {
                     FilterChip(
-                        selected = saveToMyFoods,
-                        onClick = { saveToMyFoods = !saveToMyFoods },
-                        label = { Text("Save to My Foods") }
-                    )
-                    if (hasHousehold) {
-                        FilterChip(
-                            selected = shareToHousehold,
-                            onClick = { shareToHousehold = !shareToHousehold },
-                            label = { Text("Share to Family") }
-                        )
-                    }
-                    FilterChip(
-                        selected = logToDiary,
-                        onClick = { logToDiary = !logToDiary },
-                        label = { Text("Log to Today") }
+                        selected = shareToHousehold,
+                        onClick = { shareToHousehold = !shareToHousehold },
+                        label = { Text("Share to Family") }
                     )
                 }
+                FilterChip(
+                    selected = logToDiary,
+                    onClick = { logToDiary = !logToDiary },
+                    label = { Text("Log to Today") }
+                )
+            }
 
-                AnimatedVisibility(visible = logToDiary) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(text = "Meal Category:", style = MaterialTheme.typography.labelMedium)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            listOf("breakfast", "lunch", "dinner", "snack").forEach { meal ->
-                                FilterChip(
-                                    selected = selectedMeal == meal,
-                                    onClick = { onMealChanged(meal) },
-                                    label = { Text(meal.capitalizeFirstLetter()) }
-                                )
-                            }
+            AnimatedVisibility(visible = logToDiary) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = "Meal:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("breakfast", "lunch", "dinner", "snack").forEach { meal ->
+                            FilterChip(
+                                selected = selectedMeal == meal,
+                                onClick = { onMealChanged(meal) },
+                                label = { Text(meal.capitalizeFirstLetter()) }
+                            )
                         }
+                    }
 
+                    if (draft.mode == "library_recipe") {
                         var gramsField by remember(portionGrams) { mutableStateOf(formatCleanDecimal(portionGrams)) }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
@@ -749,44 +732,23 @@ fun ReviewDraftCard(
                         }
                     }
                 }
+            }
 
-                val isActionValid = saveToMyFoods || logToDiary
-                val buttonText = when {
-                    saveToMyFoods && shareToHousehold && logToDiary -> "Save, Share & Log"
-                    saveToMyFoods && shareToHousehold -> "Save & Share to Family"
-                    saveToMyFoods && logToDiary -> "Save & Log"
-                    saveToMyFoods -> "Save to My Foods"
-                    logToDiary -> "Log Today Only"
-                    else -> "Select an action above"
-                }
-                Button(
-                    onClick = { handleConfirm(saveToMyFoods, shareToHousehold, logToDiary) },
-                    enabled = !isSaving && isActionValid,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(buttonText)
-                }
-            } else {
-                Text(text = "Meal Category:", style = MaterialTheme.typography.labelMedium)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf("breakfast", "lunch", "dinner", "snack").forEach { meal ->
-                        FilterChip(
-                            selected = selectedMeal == meal,
-                            onClick = { onMealChanged(meal) },
-                            label = { Text(meal.capitalizeFirstLetter()) }
-                        )
-                    }
-                }
-                Button(
-                    onClick = { handleConfirm(false, false, true) },
-                    enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Log One-Time Meal Today")
-                }
+            val isActionValid = saveToMyFoods || logToDiary
+            val buttonText = when {
+                saveToMyFoods && shareToHousehold && logToDiary -> "Save, Share & Log"
+                saveToMyFoods && shareToHousehold -> "Save & Share to Family"
+                saveToMyFoods && logToDiary -> "Save & Log"
+                saveToMyFoods -> "Save to My Foods"
+                logToDiary -> "Log to Today"
+                else -> "Select an action above"
+            }
+            Button(
+                onClick = { handleConfirm(saveToMyFoods, shareToHousehold, logToDiary) },
+                enabled = !isSaving && isActionValid,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(buttonText)
             }
         }
     }

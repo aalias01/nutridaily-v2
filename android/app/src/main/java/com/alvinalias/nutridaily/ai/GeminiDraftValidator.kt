@@ -32,6 +32,8 @@ data class GeminiDraft(
     val potassiumMg: Double? = null,
     val per100: Per100Draft? = null,
     val pieceGrams: Double? = null,
+    val portionGrams: Double? = null,
+    val meal: String? = null,
     val recipe: FoodRecipe? = null,
     val clarificationQuestion: String? = null,
     val quickReplies: List<String>? = null
