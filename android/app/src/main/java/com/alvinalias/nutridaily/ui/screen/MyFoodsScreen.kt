@@ -375,7 +375,7 @@ fun MyFoodsScreen(
                             isStaple = food.id in uiState.stapleFoodIds,
                             isCollapsed = isCardCollapsed,
                             onToggleExpand = toggleCardExpand,
-                            onDeviationAlertClick = if (importOwnerLabel != null && ((importProv?.localModified == true) || unackedPoolUpdate)) {
+                            onDeviationAlertClick = if (importOwnerLabel != null && (importProv.localModified || unackedPoolUpdate)) {
                                 { pendingDeviationNotice = Triple(food, poolSource, importOwnerLabel) }
                             } else null,
                             onToggleStaple = { viewModel.toggleStaple(food) },
@@ -703,7 +703,7 @@ fun MyFoodsScreen(
                             TextButton(
                                 onClick = {
                                     pendingDeviationNotice = null
-                                    if (prov?.localModified == true) {
+                                    if (prov.localModified) {
                                         pendingOverwriteImport = Triple(localFood, syncSource, sourceOwnerName)
                                     } else {
                                         viewModel.overwriteImportedFromPool(localFood.id, syncSource)
